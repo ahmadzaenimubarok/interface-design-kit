@@ -38,3 +38,9 @@ Serve only `dist/` from Nginx. This app uses one root page with shareable `?mode
 ## Agent screening
 
 The [Peta Testing MCP](server/MCP.md) lets a scoped agent read maps and submit additions for owner review. It cannot apply changes or record test outcomes on its own.
+
+## Owner password
+
+After signing in, the **Ganti password** link opens `/account/password`. The form verifies the current password and replaces only the `ahmad` website credential; it does not rotate the MCP bearer token. The new password is stored only as a bcrypt hash. Browser Basic Auth can remember the old password until the next challenge; an incognito window can be used to sign in immediately with the new password.
+
+The Nginx credential file is `/var/lib/peta-testing-auth/owner.htpasswd`, outside the web root. The directory is owned by the dedicated FPM account with group `www-data` and mode `2750`, so atomic file replacement preserves Nginx read access without allowing Nginx to write. The initial password file under the operator's home directory is bootstrap-only and does not track subsequent changes. Test the rotation logic with `php scripts/password-store.test.php` and only exercise a successful rotation against an isolated fixture, not the live owner's credential.

@@ -1,4 +1,4 @@
-import { CloudCheck, Inbox, Plus } from "lucide-react";
+import { CloudCheck, Inbox, KeyRound, Plus } from "lucide-react";
 import type { Project } from "@/lib/peta/projects-api";
 import type { SaveStatus } from "@/lib/peta/use-saved-project";
 import { changeMode, modeHref } from "@/lib/peta/mode-navigation";
@@ -132,6 +132,13 @@ export function TopBar({
         </div>
 
         <div inert={busy} className="flex shrink-0 items-center gap-1.5 md:ml-auto xl:ml-0">
+          <a
+            href="/account/password"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-semibold whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <KeyRound aria-hidden className="hidden size-4 sm:block" />
+            Ganti password
+          </a>
           <PageDialog />
           <ConnectDialog />
         </div>
