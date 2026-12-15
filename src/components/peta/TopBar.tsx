@@ -1,0 +1,123 @@
+import { Link } from "@tanstack/react-router";
+import { CloudCheck, Plus } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { regressionQueue } from "@/lib/peta/impact";
+import { usePeta, type Mode } from "./context";
+import { ConnectDialog, PageDialog, RunDialog } from "./Dialogs";
+
+export function Logo({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden>
+      <rect width="32" height="32" rx="9" fill="var(--primary)" />
+      <path d="M11 11 C17 11 15 21 21 21" fill="none" stroke="var(--primary-foreground)" strokeWidth="2.2" strokeLinecap="round" />
+      <circle cx="10" cy="11" r="3.2" fill="var(--primary-foreground)" />
+      <circle cx="22" cy="21" r="3.2" fill="var(--impact)" />
+    </svg>
+  );
+}
+
+const MODES: { id: Mode; label: string }[] = [
+  { id: "map", label: "Feature map" },
+  { id: "impact", label: "Impact" },
+  { id: "regression", label: "Regression" },
+];
+
+export function TopBar() {
+  const { state, mode } = usePeta();
+  const run = state.runs.find((r) => r.id === state.activeRunId);
+  const revision = state.revisions[state.revisions.length - 1]?.revision ?? 1;
+  const queued = regressionQueue(state).length;
+
+  const context = (
+    <dl className="flex min-w-0 items-center gap-x-3 overflow-x-auto text-[11px]">
+      {[
+        ["Run", run?.name.replace("Run ", "") ?? "—"],
+        ["Build", run?.build ?? "—"],
+        ["Env", run?.environment ?? "—"],
+        ["Graph", `rev ${revision}`],
+      ].map(([k, v]) => (
+        <div key={k} className="flex shrink-0 items-baseline gap-1">
+          <dt className="text-muted-foreground">{k}</dt>
+          <dd className="font-mono font-semibold whitespace-nowrap">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+
+  return (
+    <header className="shrink-0 border-b border-border bg-card">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 md:flex md:px-4">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Logo className="size-8 shrink-0" />
+          <div className="min-w-0">
+            <p className="truncate text-sm leading-tight font-bold">Peta Testing</p>
+            <p className="truncate text-[11px] leading-tight text-muted-foreground">
+              {state.project.name}
+            </p>
+          </div>
+        </div>
+
+        <nav
+          aria-label="Mode"
+          className="order-last col-span-2 flex rounded-xl bg-muted p-1 md:order-none md:ml-4"
+        >
+          {MODES.map((m) => (
+            <Link
+              key={m.id}
+              to="/"
+              search={m.id === "map" ? {} : { mode: m.id }}
+              aria-current={mode === m.id ? "page" : undefined}
+              className={cn(
+                "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors md:flex-none",
+                mode === m.id
+                  ? "bg-card text-foreground shadow-(--shadow-node)"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {m.label}
+              {m.id === "regression" && queued > 0 && (
+                <span className="rounded-full bg-impact px-1.5 text-[10px] font-bold text-foreground">
+                  {queued}
+                </span>
+              )}
+            </Link>
+          ))}
+        </nav>
+
+        <div className="hidden min-w-0 flex-1 items-center justify-end gap-3 xl:flex">
+          <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border px-3 py-1.5">
+            {context}
+            <RunDialog>
+              <button
+                type="button"
+                className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-accent-foreground hover:underline"
+              >
+                <Plus className="size-3" /> Run baru
+              </button>
+            </RunDialog>
+          </div>
+          <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
+            <CloudCheck className="size-3.5" /> Tersimpan otomatis
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5 md:ml-auto xl:ml-0">
+          <PageDialog />
+          <ConnectDialog />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border px-3 py-1.5 md:px-4 xl:hidden">
+        {context}
+        <RunDialog>
+          <button
+            type="button"
+            className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-accent-foreground"
+          >
+            <Plus className="size-3" /> Run baru
+          </button>
+        </RunDialog>
+      </div>
+    </header>
+  );
+}

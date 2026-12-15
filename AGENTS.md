@@ -28,3 +28,11 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+
+- UI-only prototype: all data lives in memory (`src/lib/peta/seed.ts` + reducer in `store.ts`); no backend yet. Why: the user asked for UI/UX only.
+- Domain logic (impact traversal, priority, regression queue) stays pure in `src/lib/peta/impact.ts`, tested in `src/test/impact.test.ts`. Why: it maps to the SDD business rules and must be reusable when a backend is added.
+- The graph canvas is custom (absolute nodes + SVG edges, own pan/zoom in `GraphCanvas.tsx`), not React Flow. Why: SSR-safe and fully styled by tokens.
+- The mode (map/impact/regression) lives in the `mode` search param of `/`. Why: shareable URL state.
+- Status is always shown as a text label via `src/components/peta/labels.tsx`, never color alone. Why: SDD accessibility rule.
