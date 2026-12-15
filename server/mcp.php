@@ -22,8 +22,9 @@ $auth=$_SERVER['HTTP_AUTHORIZATION'] ?? '';
 if (!is_array($cfg) || !is_string($cfg['token_sha256'] ?? null) || !preg_match('/^Bearer ([A-Za-z0-9_-]{32,128})$/iD',$auth,$m) || !hash_equals($cfg['token_sha256'],hash('sha256',$m[1]))) {
     header('WWW-Authenticate: Bearer realm="peta-testing"'); http_out(401,['error'=>'MCP token required']);
 }
+$allProjects=($cfg['all_projects'] ?? false) === true;
 $scope=$cfg['project_ids'] ?? [];
-if (!is_array($scope) || $scope === [] || count($scope)>100 || count(array_filter($scope,fn($v)=>is_int($v)&&$v>0))!==count($scope)) http_out(503,['error'=>'MCP project scope unavailable']);
+if (!$allProjects && (!is_array($scope) || $scope === [] || count($scope)>100 || count(array_filter($scope,fn($v)=>is_int($v)&&$v>0))!==count($scope))) http_out(503,['error'=>'MCP project scope unavailable']);
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') { header('Allow: POST'); http_out(405); }
 if (!preg_match('/^application\/json(?:\s*;|$)/i',$_SERVER['CONTENT_TYPE'] ?? '')) http_out(415);
 $accept=strtolower($_SERVER['HTTP_ACCEPT'] ?? '');
@@ -67,11 +68,12 @@ try {
     if (array_diff(array_keys($args),array_keys((array)$schema['properties']))) throw new DomainException('Ada argumen yang tidak didukung.');
     $db=mcp_db();
     if ($name==='list_projects') {
+        if ($allProjects) tool_result($id,['projects'=>$db->query('SELECT id,name,description,seed_key FROM projects ORDER BY id')->fetchAll(PDO::FETCH_ASSOC)]);
         $stmt=$db->prepare('SELECT id,name,description,seed_key FROM projects WHERE id IN ('.implode(',',array_fill(0,count($scope),'?')).') ORDER BY id');
         $stmt->execute(array_values($scope)); tool_result($id,['projects'=>$stmt->fetchAll(PDO::FETCH_ASSOC)]);
     }
     $project=$args['project_id'] ?? null;
-    if (!is_int($project) || !in_array($project,$scope,true)) throw new DomainException('Proyek tidak tersedia untuk token ini.');
+    if (!is_int($project) || $project<1 || (!$allProjects && !in_array($project,$scope,true))) throw new DomainException('Proyek tidak tersedia untuk token ini.');
     $stmt=$db->prepare('SELECT id,name,description,version,snapshot FROM projects WHERE id=?'); $stmt->execute([$project]); $row=$stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) throw new DomainException('Proyek tidak tersedia untuk token ini.');
     $state=json_decode($row['snapshot'],true,48,JSON_THROW_ON_ERROR);

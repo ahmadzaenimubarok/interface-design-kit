@@ -3,7 +3,7 @@
 - Client name: `peta-testing`
 - URL: `https://feature.ahmadzaenimubarok.my.id/mcp`
 - Transport: stateless Streamable HTTP, JSON replies. Use `Authorization: Bearer <token>` and `Accept: application/json, text/event-stream`. There is no session ID or persistent SSE connection; authenticated HTTP GET/DELETE receive 405. Native clients need no Origin; browser origins other than the site are rejected.
-- Authentication: separate agent bearer, never the browser password. Its initial allowlist contains only the Dummy project. The test host's owner can read the provisioning secret through SSH from `~/.config/peta-testing/mcp-token`. Keep it in a client secret store or environment variable, not in a repo or prompt. A protected server-side file `/etc/peta-testing/mcp-access.json` stores only its SHA-256 hash and authorized integer `project_ids`. Do not add a live project to this allowlist without owner authorization.
+- Authentication: separate agent bearer, never the browser password. The owner can read the token via SSH at `~/.config/peta-testing/mcp-token`. Keep it in a client secret store or environment variable, not in a repo or prompt. The protected `/etc/peta-testing/mcp-access.json` stores the token's SHA-256 hash and the integer `project_ids` allowlist. Only an explicit `"all_projects": true` grants access to all current and future projects; absent or false uses the allowlist. Enable all-project access only at the owner's request. It does not bypass draft review or grant permission to record test results.
 
 ## Workflow
 
