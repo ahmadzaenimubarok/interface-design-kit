@@ -1,0 +1,21 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../server/mcp-core.php';
+
+function same(mixed $expected, mixed $actual): void {
+    if ($expected !== $actual) throw new RuntimeException('Unexpected result: ' . json_encode([$expected, $actual]));
+}
+$state = ['pages' => [['id'=>'P-001','name'=>'Operator','route'=>'/operator']], 'features' => [['id'=>'F-001','name'=>'Ubah skor','pageId'=>'P-001']], 'deps'=>[], 'results'=>[], 'impacts'=>[], 'revisions'=>[]];
+$input = ['summary'=>'Skor', 'pages'=>[['ref'=>'p','name'=>'Publik','route'=>'/skor','evidence'=>'routes.php:12']], 'features'=>[['ref'=>'sync','page'=>'p','name'=>'Sinkron skor','evidence'=>'src/public.ts:42']], 'dependencies'=>[['source'=>'F-001','target'=>'sync','type'=>'EVENT','expected'=>'Skor tampil otomatis','evidence'=>'src/public.ts:42']]];
+$next = mcp_apply_proposal($state, mcp_proposal($input));
+same('P-002', $next['features'][1]['pageId']);
+same('F-002', $next['deps'][0]['targetId']);
+same('src/public.ts:42', $next['deps'][0]['sourceEvidence']);
+same([], $next['results']);
+same(false, $next['deps'][0]['conditionKnown']);
+foreach ([array_replace($input, ['features'=>[['ref'=>'sync','page'=>'outside','name'=>'Sinkron skor','evidence'=>'a:1']]]), array_replace($input, ['features'=>[['ref'=>'sync','page'=>'p','name'=>'Duplikat']]]), array_replace($input, ['features'=>[['ref'=>'sync','page'=>'P-001','name'=>'UBAH skor','evidence'=>'a:1']]])] as $bad) {
+    try { mcp_apply_proposal($state, mcp_proposal($bad)); }
+    catch (DomainException) { continue; }
+    throw new RuntimeException('Invalid or duplicate proposal was accepted');
+}
+echo "MCP proposal: approval materialization, no synthetic tests, invalid/duplicate input rejected\n";

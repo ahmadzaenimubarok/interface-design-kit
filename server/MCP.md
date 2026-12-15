@@ -1,0 +1,17 @@
+# Peta Testing MCP
+
+- Client name: `peta-testing`
+- URL: `https://feature.ahmadzaenimubarok.my.id/mcp`
+- Transport: stateless Streamable HTTP, JSON replies. Use `Authorization: Bearer <token>` and `Accept: application/json, text/event-stream`. There is no session ID or persistent SSE connection; authenticated HTTP GET/DELETE receive 405. Native clients need no Origin; browser origins other than the site are rejected.
+- Authentication: separate agent bearer, never the browser password. Its initial allowlist contains only the Dummy project. The test host's owner can read the provisioning secret through SSH from `~/.config/peta-testing/mcp-token`. Keep it in a client secret store or environment variable, not in a repo or prompt. A protected server-side file `/etc/peta-testing/mcp-access.json` stores only its SHA-256 hash and authorized integer `project_ids`. Do not add a live project to this allowlist without owner authorization.
+
+## Workflow
+
+1. `list_projects` returns only projects authorized for the token.
+2. `get_project_map(project_id)` returns the current version and map; this is not an execution or test-results API. Read the source repo locally, identify functional dependencies, and collect concise source references (for example, path and line, not raw internal source or credentials).
+3. `submit_screening_draft(project_id, base_version, summary, pages, features, dependencies)` checks and queues the addition. Existing destinations use their existing ID; new records use short refs within the same draft. Each row requires `evidence`. Resending the same draft at the same version returns the previous draft ID. The tool never changes the live map.
+4. The owner reviews at `https://feature.ahmadzaenimubarok.my.id/mcp/review` using the existing site login. Approval applies the batch and creates a graph revision in one transaction; rejection leaves the graph untouched. Stale versions and duplicate rows are rejected rather than merged silently. New features are untested; conditions on imported links are marked unconfirmed. Agent credentials cannot approve or reject.
+
+## Deploy and verify
+
+Apply `mcp.sql` as MariaDB admin, provision the scoped bearer configuration outside the web root, install the three `mcp*.php` files beside `projects.php`, and validate/reload Nginx with the updated vhost. Run `php scripts/mcp-core.test.php` for proposal validation. Verify `initialize`, `tools/list`, and scoped live reads with an actual MCP client. For approval and data-write tests, work only with an isolated fixture project, verify read-back, and remove the test rows. The PHP-FPM pool is shared with this project's browser API; no new long-running Node process is needed.

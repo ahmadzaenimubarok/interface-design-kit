@@ -34,3 +34,7 @@ Serve only `dist/` from Nginx. This app uses one root page with shareable `?mode
 - `bun scripts/export-demo.ts | sudo mariadb` seeds **Dummy · Skor Turnamen** once without overwriting its state. Use **Tambah proyek** in the toolbar to start with an empty graph, and the **Proyek** selector to switch.
 - `GET /api/projects`, `POST /api/projects`, `GET /api/projects/:id`, and `PUT /api/projects/:id` are the owner-only API. The production vhost uses HTTPS and Nginx Basic Auth for the whole app. The password hash is provisioned outside the repository.
 - Each project stores its own validated JSON snapshot in MariaDB. Saves use an atomic version check and reject stale writes (HTTP 409). This preserves the current prototype's behavior and is a first persistence step, not the fully normalized SDD schema. In particular, separate relational tables, multi-user ACLs, and full historical graph snapshots are not implemented here.
+
+## Agent screening
+
+The [Peta Testing MCP](server/MCP.md) lets a scoped agent read maps and submit additions for owner review. It cannot apply changes or record test outcomes on its own.
