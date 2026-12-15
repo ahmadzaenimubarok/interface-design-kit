@@ -1,4 +1,4 @@
-import { CloudCheck, Plus } from "lucide-react";
+import { CloudCheck, Inbox, Plus } from "lucide-react";
 import type { Project } from "@/lib/peta/projects-api";
 import type { SaveStatus } from "@/lib/peta/use-saved-project";
 import { changeMode, modeHref } from "@/lib/peta/mode-navigation";
@@ -163,6 +163,13 @@ export function TopBar({
               ? "Menyimpan…"
               : "Belum tersimpan"}
         </span>
+        <a
+          href="/mcp/review"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-xs font-semibold whitespace-nowrap hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Inbox aria-hidden className="hidden size-4 sm:block" />
+          Usulan agent
+        </a>
         <select
           aria-label="Proyek"
           value={projectId}
