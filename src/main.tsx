@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { Workspace } from "./Workspace";
 import { Toaster } from "@/components/ui/sonner";
 import { reportLovableError } from "@/lib/lovable-error-reporting";
 import "./styles.css";
@@ -73,7 +73,7 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Missing app root");
 createRoot(root).render(
   <AppBoundary>
-    {window.location.pathname === "/" ? <App /> : <NotFound />}
+    {window.location.pathname === "/" ? <Workspace /> : <NotFound />}
     <Toaster position="bottom-center" />
   </AppBoundary>,
 );

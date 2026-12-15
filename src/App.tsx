@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useReducer, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { GraphCanvas } from "@/components/peta/GraphCanvas";
 import { Inspector } from "@/components/peta/Inspector";
@@ -8,12 +8,27 @@ import { TopBar } from "@/components/peta/TopBar";
 import { PetaContext, type Mode, type PetaCtx, type Selection } from "@/components/peta/context";
 import { traverse } from "@/lib/peta/impact";
 import { changeMode, useMode } from "@/lib/peta/mode-navigation";
-import { createInitialState } from "@/lib/peta/seed";
-import { nowLabel, reducer } from "@/lib/peta/store";
+import { nowLabel } from "@/lib/peta/store";
+import type { Project, ProjectData } from "@/lib/peta/projects-api";
+import { useSavedProject } from "@/lib/peta/use-saved-project";
 
-export function App() {
+export function App({
+  project,
+  projects,
+  busy,
+  onProject,
+  onNew,
+  supplement,
+}: {
+  project: ProjectData;
+  projects: Project[];
+  busy: boolean;
+  onProject: (id: number) => void;
+  onNew: () => void;
+  supplement: ReactNode;
+}) {
   const mode: Mode = useMode();
-  const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
+  const { state, status, dispatch, flush } = useSavedProject(project);
   const [selection, setSelection] = useState<Selection>(null);
   const [pickedSource, setPickedSource] = useState<string | null>(null);
 
@@ -64,15 +79,48 @@ export function App() {
       page: (id) => state.pages.find((p) => p.id === id),
       dep: (id) => state.deps.find((d) => d.id === id),
     }),
-    [state, mode, selection, sources, impactSourceId, showImpactFrom],
+    [state, mode, selection, sources, impactSourceId, showImpactFrom, dispatch],
   );
 
   return (
     <PetaContext.Provider value={ctx}>
       <div className="flex h-dvh flex-col overflow-hidden bg-background">
-        <TopBar />
+        <TopBar
+          projects={projects}
+          projectId={project.project.id}
+          busy={busy}
+          status={status}
+          onProject={onProject}
+          onNew={onNew}
+        />
+        {supplement}
+        {status === "error" && (
+          <p
+            role="alert"
+            className="border-b border-border bg-fail-soft px-4 py-2 text-sm text-fail"
+          >
+            Perubahan belum tersimpan.{" "}
+            <button
+              className="font-semibold underline"
+              onClick={() => {
+                void flush();
+              }}
+            >
+              Coba simpan lagi
+            </button>
+          </p>
+        )}
+        {status === "conflict" && (
+          <p
+            role="alert"
+            className="border-b border-border bg-fail-soft px-4 py-2 text-sm text-fail"
+          >
+            Versi di server berubah. Perubahan di tab ini belum tersimpan. Salin catatan yang perlu
+            disalin sebelum memuat ulang.
+          </p>
+        )}
         {/* Desktop: canvas with the inspector at the side */}
-        <div className="hidden min-h-0 flex-1 md:flex">
+        <div inert={busy} className="hidden min-h-0 flex-1 md:flex">
           <main className="min-w-0 flex-1">
             {mode === "regression" ? (
               <div className="h-full overflow-y-auto">
@@ -90,7 +138,7 @@ export function App() {
           </aside>
         </div>
         {/* Phone: focused view with details below */}
-        <main className="min-h-0 flex-1 md:hidden">
+        <main inert={busy} className="min-h-0 flex-1 md:hidden">
           <MobileView />
         </main>
       </div>

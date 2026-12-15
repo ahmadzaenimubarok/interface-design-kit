@@ -1,4 +1,6 @@
 import { CloudCheck, Plus } from "lucide-react";
+import type { Project } from "@/lib/peta/projects-api";
+import type { SaveStatus } from "@/lib/peta/use-saved-project";
 import { changeMode, modeHref } from "@/lib/peta/mode-navigation";
 import { cn } from "@/lib/utils";
 import { regressionQueue } from "@/lib/peta/impact";
@@ -9,7 +11,13 @@ export function Logo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden>
       <rect width="32" height="32" rx="9" fill="var(--primary)" />
-      <path d="M11 11 C17 11 15 21 21 21" fill="none" stroke="var(--primary-foreground)" strokeWidth="2.2" strokeLinecap="round" />
+      <path
+        d="M11 11 C17 11 15 21 21 21"
+        fill="none"
+        stroke="var(--primary-foreground)"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
       <circle cx="10" cy="11" r="3.2" fill="var(--primary-foreground)" />
       <circle cx="22" cy="21" r="3.2" fill="var(--impact)" />
     </svg>
@@ -22,7 +30,21 @@ const MODES: { id: Mode; label: string }[] = [
   { id: "regression", label: "Regression" },
 ];
 
-export function TopBar() {
+export function TopBar({
+  projects,
+  projectId,
+  busy,
+  status,
+  onProject,
+  onNew,
+}: {
+  projects: Project[];
+  projectId: number;
+  busy: boolean;
+  status: SaveStatus;
+  onProject: (id: number) => void;
+  onNew: () => void;
+}) {
   const { state, mode } = usePeta();
   const run = state.runs.find((r) => r.id === state.activeRunId);
   const revision = state.revisions[state.revisions.length - 1]?.revision ?? 1;
@@ -66,7 +88,14 @@ export function TopBar() {
               key={m.id}
               href={modeHref(m.id)}
               onClick={(event) => {
-                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                if (
+                  event.button !== 0 ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
                 event.preventDefault();
                 changeMode(m.id);
               }}
@@ -88,7 +117,7 @@ export function TopBar() {
           ))}
         </nav>
 
-        <div className="hidden min-w-0 flex-1 items-center justify-end gap-3 xl:flex">
+        <div inert={busy} className="hidden min-w-0 flex-1 items-center justify-end gap-3 xl:flex">
           <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border px-3 py-1.5">
             {context}
             <RunDialog>
@@ -100,18 +129,18 @@ export function TopBar() {
               </button>
             </RunDialog>
           </div>
-          <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
-            <CloudCheck className="size-3.5" /> Tersimpan otomatis
-          </span>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 md:ml-auto xl:ml-0">
+        <div inert={busy} className="flex shrink-0 items-center gap-1.5 md:ml-auto xl:ml-0">
           <PageDialog />
           <ConnectDialog />
         </div>
       </div>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border px-3 py-1.5 md:px-4 xl:hidden">
+      <div
+        inert={busy}
+        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border px-3 py-1.5 md:px-4 xl:hidden"
+      >
         {context}
         <RunDialog>
           <button
@@ -121,6 +150,42 @@ export function TopBar() {
             <Plus className="size-3" /> Run baru
           </button>
         </RunDialog>
+      </div>
+      <div className="flex min-w-0 items-center justify-end gap-2 border-t border-border px-3 py-1.5 md:px-4">
+        <span
+          role="status"
+          className="mr-auto flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground"
+        >
+          {status === "saved" && <CloudCheck aria-hidden className="size-3.5" />}
+          {status === "saved"
+            ? "Tersimpan"
+            : status === "saving"
+              ? "Menyimpan…"
+              : "Belum tersimpan"}
+        </span>
+        <select
+          aria-label="Proyek"
+          value={projectId}
+          disabled={busy || status !== "saved"}
+          onChange={(event) => onProject(Number(event.target.value))}
+          className="h-10 min-w-0 max-w-56 truncate rounded-md border border-input bg-background px-2 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+        >
+          {projects.map((project) => (
+            <option key={project.id} value={project.id}>
+              {project.name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          aria-label="Tambah proyek"
+          title="Tambah proyek"
+          disabled={busy || status !== "saved"}
+          onClick={onNew}
+          className="inline-flex size-10 shrink-0 items-center justify-center rounded-md border border-input bg-card hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+        >
+          <Plus aria-hidden className="size-4" />
+        </button>
       </div>
     </header>
   );

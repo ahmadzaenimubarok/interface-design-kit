@@ -26,4 +26,11 @@ npm run build
 npm run preview
 ```
 
-Serve only `dist/` from Nginx. This app uses one root page with shareable `?mode=impact` and `?mode=regression` URLs; it doesn't require a Node process in production. Test notes and runs remain in memory, just like the Lovable prototype, and reset when the page reloads.
+Serve only `dist/` from Nginx. This app uses one root page with shareable `?mode=impact` and `?mode=regression` URLs. Node is used to build the frontend, not as a server process. Data is now loaded and saved through the same-origin PHP API in `server/projects.php`; serving only the static files without that API does not provide a working workspace.
+
+## MariaDB workspace
+
+- `server/projects.sql` creates the project catalog and a table-scoped MariaDB account. Run as a database administrator. The PHP-FPM pool runs under its dedicated OS account `peta_testing_app`; MariaDB authenticates that account over a local Unix socket. Do not publish the `server/` or `docs/` directories.
+- `bun scripts/export-demo.ts | sudo mariadb` seeds **Dummy · Skor Turnamen** once without overwriting its state. Use **Tambah proyek** in the toolbar to start with an empty graph, and the **Proyek** selector to switch.
+- `GET /api/projects`, `POST /api/projects`, `GET /api/projects/:id`, and `PUT /api/projects/:id` are the owner-only API. The production vhost uses HTTPS and Nginx Basic Auth for the whole app. The password hash is provisioned outside the repository.
+- Each project stores its own validated JSON snapshot in MariaDB. Saves use an atomic version check and reject stale writes (HTTP 409). This preserves the current prototype's behavior and is a first persistence step, not the fully normalized SDD schema. In particular, separate relational tables, multi-user ACLs, and full historical graph snapshots are not implemented here.
