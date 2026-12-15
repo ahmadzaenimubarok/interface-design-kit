@@ -1,4 +1,3 @@
-import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useMemo, useReducer, useState } from "react";
 import { toast } from "sonner";
 import { GraphCanvas } from "@/components/peta/GraphCanvas";
@@ -8,35 +7,12 @@ import { RegressionList } from "@/components/peta/RegressionList";
 import { TopBar } from "@/components/peta/TopBar";
 import { PetaContext, type Mode, type PetaCtx, type Selection } from "@/components/peta/context";
 import { traverse } from "@/lib/peta/impact";
+import { changeMode, useMode } from "@/lib/peta/mode-navigation";
 import { createInitialState } from "@/lib/peta/seed";
 import { nowLabel, reducer } from "@/lib/peta/store";
 
-const TITLE = "Peta Testing — Peta dependency fitur, hasil tes, dan dampak";
-const DESCRIPTION =
-  "Petakan ketergantungan antarfitur, catat hasil pengujian, telusuri potensi dampak, dan susun antrean regression testing.";
-
-export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): { mode?: "impact" | "regression" } => {
-    const mode = search["mode"];
-    return mode === "impact" || mode === "regression" ? { mode } : {};
-  },
-  head: () => ({
-    meta: [
-      { title: TITLE },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: TITLE },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
-  component: Index,
-});
-
-function Index() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
-  const mode: Mode = search.mode ?? "map";
+export function App() {
+  const mode: Mode = useMode();
   const [state, dispatch] = useReducer(reducer, undefined, createInitialState);
   const [selection, setSelection] = useState<Selection>(null);
   const [pickedSource, setPickedSource] = useState<string | null>(null);
@@ -56,13 +32,10 @@ function Index() {
         ? selection.id
         : (sources[0] ?? null);
 
-  const showImpactFrom = useCallback(
-    (featureId: string) => {
-      setPickedSource(featureId);
-      void navigate({ to: "/", search: { mode: "impact" } });
-    },
-    [navigate],
-  );
+  const showImpactFrom = useCallback((featureId: string) => {
+    setPickedSource(featureId);
+    changeMode("impact");
+  }, []);
 
   const ctx = useMemo<PetaCtx>(
     () => ({

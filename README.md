@@ -12,13 +12,18 @@ Continue developing this project in the [Lovable editor](https://lovable.dev/pro
 - **Stay in sync**: every change made in Lovable is committed straight to this repository.
 - **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
 
-## Development
+## Static React development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+This standalone rewrite uses React, Vite and the original Tailwind styles instead of TanStack Start and Nitro. The `main` branch remains connected to Lovable; keep the static rewrite separate unless that integration is intentionally retired.
+
+Use Node.js 22.12+ and Bun (the existing `bun.lock` pins dependencies):
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
+bun install --frozen-lockfile
 npm run dev
+npm test
+npm run build
+npm run preview
 ```
+
+Serve only `dist/` from Nginx. This app uses one root page with shareable `?mode=impact` and `?mode=regression` URLs; it doesn't require a Node process in production. Test notes and runs remain in memory, just like the Lovable prototype, and reset when the page reloads.

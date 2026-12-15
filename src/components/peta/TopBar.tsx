@@ -1,5 +1,5 @@
-import { Link } from "@tanstack/react-router";
 import { CloudCheck, Plus } from "lucide-react";
+import { changeMode, modeHref } from "@/lib/peta/mode-navigation";
 import { cn } from "@/lib/utils";
 import { regressionQueue } from "@/lib/peta/impact";
 import { usePeta, type Mode } from "./context";
@@ -62,10 +62,14 @@ export function TopBar() {
           className="order-last col-span-2 flex rounded-xl bg-muted p-1 md:order-none md:ml-4"
         >
           {MODES.map((m) => (
-            <Link
+            <a
               key={m.id}
-              to="/"
-              search={m.id === "map" ? {} : { mode: m.id }}
+              href={modeHref(m.id)}
+              onClick={(event) => {
+                if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                changeMode(m.id);
+              }}
               aria-current={mode === m.id ? "page" : undefined}
               className={cn(
                 "flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors md:flex-none",
@@ -80,7 +84,7 @@ export function TopBar() {
                   {queued}
                 </span>
               )}
-            </Link>
+            </a>
           ))}
         </nav>
 
