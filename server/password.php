@@ -1,22 +1,18 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/password-store.php';
+require __DIR__ . '/owner-session.php';
 
 header('Cache-Control: no-store');
 header('Content-Type: text/html; charset=utf-8');
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('X-Content-Type-Options: nosniff');
-if (($_SERVER['REMOTE_USER'] ?? '') !== 'ahmad') { http_response_code(401); exit('Login diperlukan.'); }
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, ['GET','POST'], true)) { header('Allow: GET, POST'); http_response_code(405); exit; }
 
-session_name('peta_password');
-session_set_cookie_params(['path'=>'/account/password','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
-ini_set('session.use_strict_mode','1');
-session_start();
-$_SESSION['csrf'] ??= bin2hex(random_bytes(32));
-$csrf = $_SESSION['csrf'];
-session_write_close();
+if (!peta_session_open() || !peta_claim_valid($_SESSION,peta_owner_hash(),time())) { http_response_code(401); exit('Login diperlukan.'); }
+$_SESSION['password_csrf'] ??= bin2hex(random_bytes(32));
+$csrf = $_SESSION['password_csrf'];
 $error = '';
 $changed = false;
 if ($method === 'POST') {
@@ -30,9 +26,7 @@ if ($method === 'POST') {
             }
             peta_change_password('/var/lib/peta-testing-auth/owner.htpasswd', $_POST['current_password'], $_POST['new_password'], $_POST['confirm_password']);
             $changed = true;
-            session_start();
-            unset($_SESSION['csrf']);
-            session_write_close();
+            peta_session_destroy();
         } catch (DomainException $e) {
             http_response_code(422);
             $error = $e->getMessage();
@@ -43,6 +37,7 @@ if ($method === 'POST') {
         }
     }
 }
+if (!$changed) session_write_close();
 $escape = fn(string $value) => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 ?>
 <!doctype html>
@@ -55,8 +50,7 @@ $escape = fn(string $value) => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTIT
 <?php if ($changed): ?>
 <h1>Password sudah diganti</h1>
 <p role="status">Gunakan password baru saat browser meminta kamu login kembali sebagai <strong>ahmad</strong>.</p>
-<p><small>Jika browser masih mengirim password lama, buka Peta Testing di jendela privat dan masukkan password baru.</small></p>
-<a href="/" class="primary">Kembali ke Peta Testing</a>
+<a href="/login" class="primary">Masuk dengan password baru</a>
 <?php else: ?>
 <h1>Ganti password</h1>
 <p>Ubah password login Peta Testing untuk <strong>ahmad</strong>.</p>
@@ -69,6 +63,10 @@ $escape = fn(string $value) => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTIT
 <small id="password-help">Minimal 12 karakter. Untuk kata sandi non-ASCII, batasnya 72 byte.</small>
 <label class="field">Ulangi password baru<input type="password" name="confirm_password" autocomplete="new-password" required minlength="12" maxlength="72"></label>
 <button type="submit">Simpan password</button>
+</form>
+<form method="post" action="/logout" style="margin-top:1rem">
+<input type="hidden" name="csrf" value="<?= $escape($csrf) ?>">
+<button type="submit" style="background:white;color:#343ab1">Keluar</button>
 </form>
 <?php endif; ?>
 </section></main></body></html>

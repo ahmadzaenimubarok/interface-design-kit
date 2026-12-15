@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require __DIR__ . '/owner-session.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -68,7 +69,7 @@ function validateSnapshot(mixed $snapshot): array {
 }
 
 try {
-    if (($_SERVER['REMOTE_USER'] ?? '') !== 'ahmad') reply(401, ['error' => 'Login diperlukan.']);
+    if (!peta_owner_is_logged_in()) reply(401, ['error' => 'Login diperlukan.']);
     $method = $_SERVER['REQUEST_METHOD'];
     if (!in_array($method, ['GET', 'POST', 'PUT'], true)) {
         header('Allow: GET, POST, PUT');

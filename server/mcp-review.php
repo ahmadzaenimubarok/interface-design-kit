@@ -1,19 +1,16 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/mcp-core.php';
+require __DIR__ . '/owner-session.php';
 
 header('Cache-Control: no-store');
 header('Content-Type: text/html; charset=utf-8');
 header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 header('X-Content-Type-Options: nosniff');
-if (($_SERVER['REMOTE_USER'] ?? '') !== 'ahmad') { http_response_code(401); exit('Login diperlukan.'); }
 if (!in_array($_SERVER['REQUEST_METHOD'],['GET','POST'],true)) { header('Allow: GET, POST'); http_response_code(405); exit; }
-session_name('peta_review');
-session_set_cookie_params(['path'=>'/mcp/review','secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
-ini_set('session.use_strict_mode','1');
-session_start();
-$_SESSION['csrf'] ??= bin2hex(random_bytes(32));
-$csrf=$_SESSION['csrf'];
+if (!peta_session_open() || !peta_claim_valid($_SESSION,peta_owner_hash(),time())) { http_response_code(401); exit('Login diperlukan.'); }
+$_SESSION['review_csrf'] ??= bin2hex(random_bytes(32));
+$csrf=$_SESSION['review_csrf'];
 $error='';
 $escape=fn(mixed $v)=>htmlspecialchars((string)$v,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8');
 try {
