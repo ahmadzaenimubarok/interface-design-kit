@@ -5,7 +5,8 @@ import { changeMode, modeHref } from "@/lib/peta/mode-navigation";
 import { cn } from "@/lib/utils";
 import { regressionQueue } from "@/lib/peta/impact";
 import { usePeta, type Mode } from "./context";
-import { ConnectDialog, PageDialog, RunDialog } from "./Dialogs";
+import { PageDialog, RunDialog } from "./Dialogs";
+import { FeatureSearch } from "./FeatureSearch";
 
 export function Logo({ className }: { className?: string }) {
   return (
@@ -140,7 +141,6 @@ export function TopBar({
             Ganti password
           </a>
           <PageDialog />
-          <ConnectDialog />
         </div>
       </div>
 
@@ -158,10 +158,10 @@ export function TopBar({
           </button>
         </RunDialog>
       </div>
-      <div className="flex min-w-0 items-center justify-end gap-2 border-t border-border px-3 py-1.5 md:px-4">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-border px-3 py-1.5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-4">
         <span
           role="status"
-          className="mr-auto flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground"
+          className="row-start-2 flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground md:row-start-1"
         >
           {status === "saved" && <CloudCheck aria-hidden className="size-3.5" />}
           {status === "saved"
@@ -170,41 +170,46 @@ export function TopBar({
               ? "Menyimpan…"
               : "Belum tersimpan"}
         </span>
-        <a
-          href={`/mcp/review?project_id=${projectId}`}
-          aria-disabled={busy || undefined}
-          tabIndex={busy ? -1 : undefined}
-          onClick={(event) => {
-            if (busy) event.preventDefault();
-          }}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-xs font-semibold whitespace-nowrap hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Inbox aria-hidden className="hidden size-4 sm:block" />
-          Usulan agent
-        </a>
-        <select
-          aria-label="Proyek"
-          value={projectId}
-          disabled={busy || status !== "saved"}
-          onChange={(event) => onProject(Number(event.target.value))}
-          className="h-10 min-w-0 max-w-56 truncate rounded-md border border-input bg-background px-2 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-        >
-          {projects.map((project) => (
-            <option key={project.id} value={project.id}>
-              {project.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          aria-label="Tambah proyek"
-          title="Tambah proyek"
-          disabled={busy || status !== "saved"}
-          onClick={onNew}
-          className="inline-flex size-10 shrink-0 items-center justify-center rounded-md border border-input bg-card hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-        >
-          <Plus aria-hidden className="size-4" />
-        </button>
+        <div className="col-span-2 row-start-1 justify-self-center md:col-span-1 md:col-start-2">
+          <FeatureSearch busy={busy} />
+        </div>
+        <div className="row-start-2 flex min-w-0 items-center justify-end gap-1.5 md:col-start-3 md:row-start-1">
+          <a
+            href={`/mcp/review?project_id=${projectId}`}
+            aria-disabled={busy || undefined}
+            tabIndex={busy ? -1 : undefined}
+            onClick={(event) => {
+              if (busy) event.preventDefault();
+            }}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-xs font-semibold whitespace-nowrap hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Inbox aria-hidden className="hidden size-4 sm:block" />
+            Usulan agent
+          </a>
+          <select
+            aria-label="Proyek"
+            value={projectId}
+            disabled={busy || status !== "saved"}
+            onChange={(event) => onProject(Number(event.target.value))}
+            className="h-10 min-w-0 max-w-24 truncate rounded-md border border-input bg-background px-2 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 sm:max-w-36 xl:max-w-56"
+          >
+            {projects.map((project) => (
+              <option key={project.id} value={project.id}>
+                {project.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            aria-label="Tambah proyek"
+            title="Tambah proyek"
+            disabled={busy || status !== "saved"}
+            onClick={onNew}
+            className="inline-flex size-10 shrink-0 items-center justify-center rounded-md border border-input bg-card hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
+          >
+            <Plus aria-hidden className="size-4" />
+          </button>
+        </div>
       </div>
     </header>
   );

@@ -1,17 +1,38 @@
 import { ArrowLeft } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 import { impactStatusOf, testStatusOf } from "@/lib/peta/impact";
 import { usePeta } from "./context";
 import { Id, ImpactLabel, TestLabel, TypeTag } from "./labels";
 import { Inspector } from "./Inspector";
 import { RegressionList } from "./RegressionList";
+import { ConnectButton, ConnectHint } from "./ConnectControls";
 
 /** Phone layout: a list instead of the canvas, then a focused view with details below. */
 export function MobileView() {
-  const { state, dispatch, mode, selection, select, sources, impactSourceId, showImpactFrom, feature } =
-    usePeta();
+  const {
+    state,
+    dispatch,
+    mode,
+    selection,
+    select,
+    sources,
+    impactSourceId,
+    showImpactFrom,
+    feature,
+    connection,
+    chooseFeature,
+    focusRequest,
+  } = usePeta();
+  const focusedLabel = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (mode !== "map" || selection?.kind !== "feature" || selection.id !== focusRequest?.id)
+      return;
+    const label = focusedLabel.current;
+    if (label?.getClientRects().length) label.focus({ preventScroll: true });
+  }, [focusRequest, mode, selection]);
 
-  if (selection) {
+  if (selection && !connection) {
     const focus = selection.kind === "feature" ? feature(selection.id) : undefined;
     const incoming = focus ? state.deps.filter((d) => d.active && d.targetId === focus.id) : [];
     const outgoing = focus ? state.deps.filter((d) => d.active && d.sourceId === focus.id) : [];
@@ -28,7 +49,10 @@ export function MobileView() {
     );
     return (
       <div className="flex h-full flex-col">
-        <div className="canvas-dots border-b border-border px-4 pt-3 pb-4" style={{ backgroundSize: "18px 18px" }}>
+        <div
+          className="canvas-dots border-b border-border px-4 pt-3 pb-4"
+          style={{ backgroundSize: "18px 18px" }}
+        >
           <button
             type="button"
             onClick={() => select(null)}
@@ -40,15 +64,22 @@ export function MobileView() {
             <div className="mt-3 space-y-2">
               {incoming.length > 0 && (
                 <div>
-                  <p className="mb-1 text-[11px] font-medium text-muted-foreground">Dipengaruhi oleh</p>
+                  <p className="mb-1 text-[11px] font-medium text-muted-foreground">
+                    Dipengaruhi oleh
+                  </p>
                   <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4">
                     {incoming.map((d) => chip(d.sourceId, d.id, d.type))}
                   </div>
                 </div>
               )}
-              <div className="rounded-xl border-2 border-primary bg-card px-3 py-2.5 shadow-(--shadow-node)">
-                <Id>{focus.id}</Id>
-                <p className="truncate text-sm font-bold">{focus.name}</p>
+              <div className="flex items-center justify-between gap-2 rounded-xl border-2 border-primary bg-card px-3 py-2.5 shadow-(--shadow-node)">
+                <div className="min-w-0">
+                  <Id>{focus.id}</Id>
+                  <p ref={focusedLabel} tabIndex={-1} className="truncate text-sm font-bold">
+                    {focus.name}
+                  </p>
+                </div>
+                {mode === "map" && state.features.length > 1 && <ConnectButton id={focus.id} />}
               </div>
               {outgoing.length > 0 && (
                 <div>
@@ -85,6 +116,7 @@ export function MobileView() {
 
   return (
     <div className="h-full overflow-y-auto px-4 py-4">
+      <ConnectHint className="sticky top-0 z-10 mb-4" />
       {mode === "impact" && (
         <div className="mb-4 rounded-xl border border-border bg-card p-2.5">
           <p className="text-xs font-medium text-muted-foreground">Sumber masalah</p>
@@ -100,7 +132,9 @@ export function MobileView() {
                 onClick={() => showImpactFrom(id)}
                 className={cn(
                   "rounded-lg px-2.5 py-1 text-xs font-semibold",
-                  impactSourceId === id ? "bg-fail-soft text-fail" : "bg-muted text-muted-foreground",
+                  impactSourceId === id
+                    ? "bg-fail-soft text-fail"
+                    : "bg-muted text-muted-foreground",
                 )}
               >
                 {feature(id)?.name}
@@ -130,8 +164,15 @@ export function MobileView() {
                     <li key={f.id}>
                       <button
                         type="button"
-                        onClick={() => select({ kind: "feature", id: f.id })}
-                        className={cn("w-full px-3.5 py-2.5 text-left", dim && "opacity-40")}
+                        disabled={connection?.sourceId === f.id}
+                        aria-current={connection?.sourceId === f.id || undefined}
+                        onClick={() => chooseFeature(f.id)}
+                        className={cn(
+                          "min-h-11 w-full px-3.5 py-2.5 text-left",
+                          dim && "opacity-40",
+                          connection &&
+                            (connection.sourceId === f.id ? "bg-accent" : "hover:bg-accent/60"),
+                        )}
                       >
                         <span className="flex items-center gap-2">
                           <Id>{f.id}</Id>

@@ -4,6 +4,7 @@ import type { Dependency, PetaState, TestResult } from "./types";
 export type Action =
   | { type: "addPage"; name: string; route: string }
   | { type: "addFeature"; pageId: string; name: string }
+  | { type: "archiveFeature"; id: string; at: string }
   | { type: "addDep"; dep: Omit<Dependency, "id" | "active">; at: string }
   | { type: "deactivateDep"; id: string; at: string }
   | { type: "record"; featureId: string; status: TestResult["status"]; note: string; at: string }
@@ -11,6 +12,26 @@ export type Action =
 
 const pad = (n: number) => String(n).padStart(3, "0");
 export const TESTER = "Ahmad Z.";
+
+/** Keep historical rows in storage; active screens must not surface their archived endpoints. */
+export function activeMap(state: PetaState): PetaState {
+  const archived = new Set(state.features.filter((f) => f.archived).map((f) => f.id));
+  if (!archived.size) return state;
+  const touchesArchive = (from: string, to: string) => archived.has(from) || archived.has(to);
+  const hiddenLinks = new Set(
+    state.deps.filter((d) => touchesArchive(d.sourceId, d.targetId)).map((d) => d.id),
+  );
+  return {
+    ...state,
+    features: state.features.filter((f) => !archived.has(f.id)),
+    deps: state.deps.filter((d) => !hiddenLinks.has(d.id)),
+    impacts: state.impacts.filter(
+      (i) =>
+        !touchesArchive(i.sourceFeatureId, i.targetFeatureId) &&
+        !i.path.some((id) => hiddenLinks.has(id)),
+    ),
+  };
+}
 
 export function reducer(state: PetaState, action: Action): PetaState {
   switch (action.type) {
@@ -35,8 +56,31 @@ export function reducer(state: PetaState, action: Action): PetaState {
           },
         ],
       };
+    case "archiveFeature": {
+      if (!state.features.some((f) => f.id === action.id && !f.archived)) return state;
+      const revision = (state.revisions.at(-1)?.revision ?? 0) + 1;
+      return {
+        ...state,
+        features: state.features.map((f) => (f.id === action.id ? { ...f, archived: true } : f)),
+        deps: state.deps.map((d) =>
+          d.active && (d.sourceId === action.id || d.targetId === action.id)
+            ? { ...d, active: false }
+            : d,
+        ),
+        revisions: [
+          ...state.revisions,
+          { revision, note: `${action.id} dihapus dari peta aktif`, at: action.at },
+        ],
+      };
+    }
     case "addDep": {
       const { dep } = action;
+      if (
+        [dep.sourceId, dep.targetId].some(
+          (id) => !state.features.some((f) => f.id === id && !f.archived),
+        )
+      )
+        return state;
       const identical = state.deps.some(
         (d) =>
           d.active &&
@@ -65,6 +109,7 @@ export function reducer(state: PetaState, action: Action): PetaState {
       };
     }
     case "record":
+      if (!state.features.some((f) => f.id === action.featureId && !f.archived)) return state;
       return applyResult(state, {
         featureId: action.featureId,
         status: action.status,

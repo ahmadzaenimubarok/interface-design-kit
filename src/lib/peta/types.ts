@@ -36,6 +36,7 @@ export interface Feature {
   pageId: string;
   name: string;
   criticality: Criticality;
+  archived?: true;
 }
 export interface Dependency {
   id: string;

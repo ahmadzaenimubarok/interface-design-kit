@@ -77,7 +77,7 @@ try {
     $stmt=$db->prepare('SELECT id,name,description,version,snapshot FROM projects WHERE id=?'); $stmt->execute([$project]); $row=$stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) throw new DomainException('Proyek tidak tersedia untuk token ini.');
     $state=json_decode($row['snapshot'],true,48,JSON_THROW_ON_ERROR);
-    if ($name==='get_project_map') tool_result($id,['project_id'=>$project,'name'=>$row['name'],'version'=>(int)$row['version'],'pages'=>$state['pages'],'features'=>$state['features'],'dependencies'=>$state['deps']]);
+    if ($name==='get_project_map') tool_result($id,['project_id'=>$project,'name'=>$row['name'],'version'=>(int)$row['version']]+mcp_visible_map($state));
     $base=$args['base_version'] ?? null;
     if (!is_int($base) || $base<1) throw new DomainException('base_version wajib berupa versi hasil get_project_map.');
     $proposal=mcp_proposal($args);

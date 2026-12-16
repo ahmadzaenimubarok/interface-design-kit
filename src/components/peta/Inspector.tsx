@@ -1,5 +1,24 @@
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleHelp, MousePointerClick, Route as RouteIcon } from "lucide-react";
+import {
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
+  CircleHelp,
+  MousePointerClick,
+  Route as RouteIcon,
+  Trash2,
+} from "lucide-react";
 import { useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { impactStatusOf, impactsOn, testStatusOf, traverse } from "@/lib/peta/impact";
@@ -29,7 +48,15 @@ export function Inspector() {
   );
 }
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: React.ReactNode;
+}) {
   return (
     <section className="border-t border-border px-4 py-4">
       <h3 className="text-[11px] font-bold tracking-wider text-muted-foreground uppercase">
@@ -153,14 +180,22 @@ function PathText({ impact }: { impact: Impact }) {
   );
 }
 
-export function ImpactReason({ impact, showAction = true }: { impact: Impact; showAction?: boolean }) {
+export function ImpactReason({
+  impact,
+  showAction = true,
+}: {
+  impact: Impact;
+  showAction?: boolean;
+}) {
   const { feature, showImpactFrom } = usePeta();
   return (
     <div className="rounded-lg border border-dashed border-impact/60 bg-impact-soft/40 p-2.5">
       <div className="flex flex-wrap items-center gap-1.5">
         <ImpactLabel status={impact.status} />
         <span className="text-[11px] font-medium text-muted-foreground">
-          {impact.distance === 1 ? "Dampak langsung" : `Tidak langsung · ${impact.distance} langkah`}
+          {impact.distance === 1
+            ? "Dampak langsung"
+            : `Tidak langsung · ${impact.distance} langkah`}
         </span>
         <span className="ml-auto">
           <CritLabel value={impact.priority} prefix="Prioritas" />
@@ -247,7 +282,11 @@ function DepCard({ d, dir }: { d: Dependency; dir: "in" | "out" }) {
         <Contract d={d} />
         <div className="mt-2.5 flex gap-1.5">
           {other && (
-            <Button size="sm" variant="outline" onClick={() => select({ kind: "feature", id: other.id })}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => select({ kind: "feature", id: other.id })}
+            >
               Buka fitur
             </Button>
           )}
@@ -280,6 +319,50 @@ function ResultRow({ r }: { r: TestResult }) {
   );
 }
 
+function DeleteFeature({ id, name, relations }: { id: string; name: string; relations: number }) {
+  const { canDeleteFeature, deleteFeature } = usePeta();
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          disabled={!canDeleteFeature}
+          aria-label="Hapus fitur"
+          title="Hapus fitur"
+          className="size-11 shrink-0 text-fail hover:bg-fail-soft hover:text-fail"
+        >
+          <Trash2 aria-hidden />
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent className="max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[430px] overflow-y-auto rounded-xl p-4 sm:p-5">
+        <AlertDialogHeader className="text-left">
+          <AlertDialogTitle>Hapus fitur ini?</AlertDialogTitle>
+          <p className="wrap-anywhere text-sm font-semibold">
+            {id} · {name}
+          </p>
+          <AlertDialogDescription>
+            Fitur akan hilang dari peta aktif
+            {relations ? ` dan ${relations} relasi terkait akan dinonaktifkan` : ""}. Riwayat tes
+            tetap tersimpan.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="flex-row flex-wrap justify-end gap-2 sm:space-x-0">
+          <AlertDialogCancel className="mt-0 min-h-11">Batal</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={!canDeleteFeature}
+            className="min-h-11 bg-fail text-white hover:bg-fail/90"
+            onClick={() => deleteFeature(id)}
+          >
+            Hapus fitur
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function FeatureDetail({ id }: { id: string }) {
   const { state, feature, page, sources, showImpactFrom } = usePeta();
   const f = feature(id);
@@ -299,8 +382,17 @@ function FeatureDetail({ id }: { id: string }) {
     <div className="pb-6">
       <header className="px-4 pt-4 pb-4">
         <div className="flex items-center justify-between gap-2">
-          <Id>{f.id}</Id>
+          <span className="mr-auto">
+            <Id>{f.id}</Id>
+          </span>
           <CritLabel value={f.criticality} prefix="Criticality" />
+          <DeleteFeature
+            id={id}
+            name={f.name}
+            relations={
+              state.deps.filter((d) => d.active && (d.sourceId === id || d.targetId === id)).length
+            }
+          />
         </div>
         <h2 className="mt-1 text-lg leading-snug font-bold">{f.name}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">
@@ -355,7 +447,9 @@ function FeatureDetail({ id }: { id: string }) {
 
       <Section title={`Dependency masuk (${incoming.length})`}>
         {incoming.length === 0 && (
-          <p className="text-xs text-muted-foreground">Tidak ada fitur yang memengaruhi fitur ini.</p>
+          <p className="text-xs text-muted-foreground">
+            Tidak ada fitur yang memengaruhi fitur ini.
+          </p>
         )}
         {incoming.map((d) => (
           <DepCard key={d.id} d={d} dir="in" />
@@ -371,7 +465,10 @@ function FeatureDetail({ id }: { id: string }) {
         ))}
       </Section>
 
-      <Section title="Riwayat hasil" hint="Hasil baru ditambahkan sebagai catatan baru, tidak menimpa yang lama.">
+      <Section
+        title="Riwayat hasil"
+        hint="Hasil baru ditambahkan sebagai catatan baru, tidak menimpa yang lama."
+      >
         {history.length === 0 ? (
           <p className="text-xs text-muted-foreground">Belum ada hasil tes.</p>
         ) : (
@@ -393,7 +490,12 @@ function DepDetail({ id }: { id: string }) {
   const s = feature(d.sourceId);
   const t = feature(d.targetId);
   const samePage = s?.pageId === t?.pageId;
-  const end = (label: string, fid: string | undefined, name: string | undefined, pageId: string | undefined) => (
+  const end = (
+    label: string,
+    fid: string | undefined,
+    name: string | undefined,
+    pageId: string | undefined,
+  ) => (
     <button
       type="button"
       disabled={!fid}
@@ -418,7 +520,9 @@ function DepDetail({ id }: { id: string }) {
           </span>
         </div>
         <h2 className="mt-1 text-lg font-bold">Kontrak dependency</h2>
-        {!d.active && <p className="mt-1 text-xs font-medium text-fail">Relasi ini sudah nonaktif.</p>}
+        {!d.active && (
+          <p className="mt-1 text-xs font-medium text-fail">Relasi ini sudah nonaktif.</p>
+        )}
       </header>
       <Section title="Arah">
         {end("Sumber perubahan", s?.id, s?.name, s?.pageId)}

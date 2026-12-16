@@ -42,10 +42,23 @@ function mcp_proposal(array $input): array {
     if (!$draft['pages'] && !$draft['features'] && !$draft['dependencies']) throw new DomainException('Usulan kosong.');
     return $draft;
 }
+function mcp_visible_map(array $state): array {
+    $archived = [];
+    foreach ($state['features'] as $f) if (($f['archived'] ?? false) === true) $archived[$f['id']] = true;
+    return ['pages'=>$state['pages'],
+        'features'=>array_values(array_filter($state['features'], fn($f) => !isset($archived[$f['id']]))),
+        'dependencies'=>array_values(array_filter($state['deps'], fn($d) => !isset($archived[$d['sourceId']]) && !isset($archived[$d['targetId']]))),
+    ];
+}
+
 function mcp_apply_proposal(array $state, array $proposal): array {
-    $pages = $features = $routes = $names = $edges = [];
+    $pages = $features = $reservedFeatureIds = $routes = $names = $edges = [];
     foreach ($state['pages'] as $p) { $pages[$p['id']]=$p['id']; $routes[$p['route']]=true; }
-    foreach ($state['features'] as $f) { $features[$f['id']]=$f['id']; $names[$f['pageId'].'|'.mb_strtolower(trim($f['name']))]=true; }
+    foreach ($state['features'] as $f) {
+        $reservedFeatureIds[$f['id']]=true;
+        if (($f['archived'] ?? false) === true) continue;
+        $features[$f['id']]=$f['id']; $names[$f['pageId'].'|'.mb_strtolower(trim($f['name']))]=true;
+    }
     foreach ($state['deps'] as $d) if ($d['active']) $edges[$d['sourceId'].'|'.$d['targetId'].'|'.$d['type']]=true;
     foreach ($proposal['pages'] as $p) {
         if (isset($pages[$p['ref']]) || isset($routes[$p['route']]) || preg_match('/^P-[0-9]+$/D',$p['ref'])) throw new DomainException('Ref atau route halaman sudah ada. Gunakan ID halaman yang sudah ada.');
@@ -60,7 +73,8 @@ function mcp_apply_proposal(array $state, array $proposal): array {
         $key = $page.'|'.mb_strtolower($f['name']);
         if (isset($features[$f['ref']]) || isset($names[$key]) || preg_match('/^F-[0-9]+$/D',$f['ref'])) throw new DomainException('Ref atau fitur sudah ada di halaman itu. Gunakan ID fitur yang sudah ada.');
         $id = sprintf('F-%03d', count($state['features'])+1);
-        if (isset($features[$id])) throw new DomainException('ID fitur berikutnya bentrok.');
+        if (isset($reservedFeatureIds[$id])) throw new DomainException('ID fitur berikutnya bentrok.');
+        $reservedFeatureIds[$id]=true;
         $features[$f['ref']]=$id; $features[$id]=$id; $names[$key]=true;
         $state['features'][] = ['id'=>$id,'pageId'=>$page,'name'=>$f['name'],'criticality'=>'Medium','sourceEvidence'=>$f['evidence']];
     }

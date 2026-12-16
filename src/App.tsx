@@ -1,14 +1,15 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { GraphCanvas } from "@/components/peta/GraphCanvas";
 import { Inspector } from "@/components/peta/Inspector";
 import { MobileView } from "@/components/peta/MobileView";
 import { RegressionList } from "@/components/peta/RegressionList";
 import { TopBar } from "@/components/peta/TopBar";
+import { ConnectDialog } from "@/components/peta/Dialogs";
 import { PetaContext, type Mode, type PetaCtx, type Selection } from "@/components/peta/context";
 import { traverse } from "@/lib/peta/impact";
 import { changeMode, useMode } from "@/lib/peta/mode-navigation";
-import { nowLabel } from "@/lib/peta/store";
+import { activeMap, nowLabel } from "@/lib/peta/store";
 import type { Project, ProjectData } from "@/lib/peta/projects-api";
 import { useSavedProject } from "@/lib/peta/use-saved-project";
 
@@ -28,9 +29,23 @@ export function App({
   supplement: ReactNode;
 }) {
   const mode: Mode = useMode();
-  const { state, status, dispatch, flush } = useSavedProject(project);
+  const { state: snapshot, status, dispatch, flush } = useSavedProject(project);
+  const state = useMemo(() => activeMap(snapshot), [snapshot]);
   const [selection, setSelection] = useState<Selection>(null);
+  const [focusRequest, setFocusRequest] = useState<PetaCtx["focusRequest"]>(null);
   const [pickedSource, setPickedSource] = useState<string | null>(null);
+  const [connection, setConnection] = useState<PetaCtx["connection"]>(null);
+  if (mode !== "map" && connection) setConnection(null);
+  if (mode !== "map" && focusRequest) setFocusRequest(null);
+  const picking = connection !== null && connection.targetId === null;
+  useEffect(() => {
+    if (!picking) return;
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setConnection(null);
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [picking]);
 
   const sources = useMemo(
     () => [
@@ -59,6 +74,35 @@ export function App({
       mode,
       selection,
       select: setSelection,
+      focusRequest,
+      focusFeature: (id) => {
+        if (!state.features.some((f) => f.id === id)) return;
+        changeMode("map");
+        setSelection({ kind: "feature", id });
+        setFocusRequest({ id });
+      },
+      connection,
+      chooseFeature: (id) => {
+        if (!connection) setSelection({ kind: "feature", id });
+        else if (connection.targetId === null && id !== connection.sourceId) {
+          setConnection({ ...connection, targetId: id });
+        }
+      },
+      startConnection: (id) => {
+        setSelection({ kind: "feature", id });
+        setConnection({ sourceId: id, targetId: null });
+      },
+      changeConnectionTarget: () => {
+        setConnection((value) => (value ? { ...value, targetId: null } : null));
+      },
+      cancelConnection: () => setConnection(null),
+      canDeleteFeature: !busy && status === "saved" && connection === null,
+      deleteFeature: (id) => {
+        if (busy || status !== "saved" || connection || !state.features.some((f) => f.id === id))
+          return;
+        dispatch({ type: "archiveFeature", id, at: nowLabel() });
+        setSelection(null);
+      },
       sources,
       impactSourceId,
       showImpactFrom,
@@ -79,7 +123,19 @@ export function App({
       page: (id) => state.pages.find((p) => p.id === id),
       dep: (id) => state.deps.find((d) => d.id === id),
     }),
-    [state, mode, selection, sources, impactSourceId, showImpactFrom, dispatch],
+    [
+      state,
+      mode,
+      selection,
+      focusRequest,
+      connection,
+      sources,
+      impactSourceId,
+      showImpactFrom,
+      dispatch,
+      busy,
+      status,
+    ],
   );
 
   return (
@@ -94,6 +150,7 @@ export function App({
           onNew={onNew}
         />
         {supplement}
+        {connection && <ConnectDialog />}
         {status === "error" && (
           <p
             role="alert"

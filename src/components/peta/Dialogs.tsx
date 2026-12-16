@@ -1,4 +1,4 @@
-import { FilePlus2, Link2, Play } from "lucide-react";
+import { ArrowRight, FilePlus2, Play } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,9 +16,7 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -27,82 +25,37 @@ import { nowLabel } from "@/lib/peta/store";
 import { CRITICALITIES, DEP_TYPES, type Criticality, type DepType } from "@/lib/peta/types";
 import { usePeta } from "./context";
 
-function FeatureSelect({
-  id,
-  value,
-  onChange,
-}: {
-  id: string;
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const { state } = usePeta();
-  return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger id={id}>
-        <SelectValue placeholder="Pilih fitur" />
-      </SelectTrigger>
-      <SelectContent>
-        {state.pages.map((p) => (
-          <SelectGroup key={p.id}>
-            <SelectLabel>{p.name}</SelectLabel>
-            {state.features
-              .filter((f) => f.pageId === p.id)
-              .map((f) => (
-                <SelectItem key={f.id} value={f.id}>
-                  {f.name}
-                </SelectItem>
-              ))}
-          </SelectGroup>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
 export function ConnectDialog() {
-  const { state, dispatch, selection, select } = usePeta();
-  const [open, setOpen] = useState(false);
-  const [source, setSource] = useState("");
-  const [target, setTarget] = useState("");
+  const { state, dispatch, feature, connection, changeConnectionTarget, cancelConnection } =
+    usePeta();
   const [type, setType] = useState<DepType>("DATA");
   const [criticality, setCriticality] = useState<Criticality>("Medium");
   const [trigger, setTrigger] = useState("");
   const [condition, setCondition] = useState("");
   const [expected, setExpected] = useState("");
 
+  const source = connection && feature(connection.sourceId);
+  const target = connection?.targetId ? feature(connection.targetId) : undefined;
+  if (!source || !target) return null;
+
   const identical = state.deps.some(
-    (d) => d.active && d.sourceId === source && d.targetId === target && d.type === type,
+    (d) => d.active && d.sourceId === source.id && d.targetId === target.id && d.type === type,
   );
   const error =
-    source && source === target
+    source.id === target.id
       ? "Sumber dan target harus fitur yang berbeda."
       : identical
         ? "Relasi yang sama sudah ada."
         : null;
-  const valid = source !== "" && target !== "" && expected.trim() !== "" && !error;
+  const valid = expected.trim() !== "" && !error;
 
   return (
     <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (o) {
-          setSource(selection?.kind === "feature" ? selection.id : "");
-          setTarget("");
-          setTrigger("");
-          setCondition("");
-          setExpected("");
-        }
+      open
+      onOpenChange={(open) => {
+        if (!open) cancelConnection();
       }}
     >
-      <DialogTrigger asChild>
-        <Button size="sm">
-          <Link2 />
-          <span className="hidden sm:inline">Hubungkan fitur</span>
-          <span className="sm:hidden">Hubungkan</span>
-        </Button>
-      </DialogTrigger>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Hubungkan fitur</DialogTitle>
@@ -120,8 +73,8 @@ export function ConnectDialog() {
               type: "addDep",
               at: nowLabel(),
               dep: {
-                sourceId: source,
-                targetId: target,
+                sourceId: source.id,
+                targetId: target.id,
                 type,
                 criticality,
                 trigger: trigger.trim(),
@@ -130,20 +83,21 @@ export function ConnectDialog() {
                 expected: expected.trim(),
               },
             });
-            toast.success("Dependency ditambahkan", { description: "Revisi graph baru tersimpan." });
-            select({ kind: "feature", id: source });
-            setOpen(false);
+            cancelConnection();
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor="dep-source">Sumber</Label>
-              <FeatureSelect id="dep-source" value={source} onChange={setSource} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="dep-target">Target</Label>
-              <FeatureSelect id="dep-target" value={target} onChange={setTarget} />
-            </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 rounded-lg bg-muted p-3 text-sm">
+            <p className="wrap-anywhere">
+              <span className="block text-xs text-muted-foreground">Sumber perubahan</span>
+              <strong>{source.name}</strong>
+            </p>
+            <ArrowRight aria-hidden className="size-4 text-muted-foreground" />
+            <p className="wrap-anywhere">
+              <span className="block text-xs text-muted-foreground">Target yang dipengaruhi</span>
+              <strong>{target.name}</strong>
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="dep-type">Tipe</Label>
               <Select value={type} onValueChange={(v) => setType(v as DepType)}>
@@ -177,26 +131,50 @@ export function ConnectDialog() {
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="dep-trigger">Trigger</Label>
-            <Input id="dep-trigger" value={trigger} onChange={(e) => setTrigger(e.target.value)} placeholder="Mis. pembatalan poin berhasil" />
+            <Input
+              id="dep-trigger"
+              value={trigger}
+              onChange={(e) => setTrigger(e.target.value)}
+              placeholder="Mis. pembatalan poin berhasil"
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="dep-condition">Kondisi</Label>
-            <Input id="dep-condition" value={condition} onChange={(e) => setCondition(e.target.value)} placeholder="Mis. pertandingan berlangsung" />
+            <Input
+              id="dep-condition"
+              value={condition}
+              onChange={(e) => setCondition(e.target.value)}
+              placeholder="Mis. pertandingan berlangsung"
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="dep-expected">Ekspektasi</Label>
-            <Textarea id="dep-expected" rows={2} value={expected} onChange={(e) => setExpected(e.target.value)} placeholder="Perilaku yang diharapkan pada fitur target" />
+            <Textarea
+              id="dep-expected"
+              rows={2}
+              value={expected}
+              onChange={(e) => setExpected(e.target.value)}
+              placeholder="Perilaku yang diharapkan pada fitur target"
+            />
           </div>
           {error && (
             <p role="alert" className="text-xs font-medium text-fail">
               {error}
             </p>
           )}
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+          <DialogFooter className="flex-row flex-wrap sm:items-center">
+            <Button
+              type="button"
+              variant="ghost"
+              className="min-h-11 sm:mr-auto"
+              onClick={changeConnectionTarget}
+            >
+              Ganti target
+            </Button>
+            <Button type="button" variant="outline" className="min-h-11" onClick={cancelConnection}>
               Batal
             </Button>
-            <Button type="submit" disabled={!valid}>
+            <Button type="submit" className="min-h-11" disabled={!valid}>
               Simpan relasi
             </Button>
           </DialogFooter>
@@ -222,7 +200,9 @@ export function PageDialog() {
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Tambah halaman</DialogTitle>
-          <DialogDescription>Halaman adalah wadah fitur, bukan sumber dependency.</DialogDescription>
+          <DialogDescription>
+            Halaman adalah wadah fitur, bukan sumber dependency.
+          </DialogDescription>
         </DialogHeader>
         <form
           className="grid gap-3.5"
@@ -237,11 +217,22 @@ export function PageDialog() {
         >
           <div className="grid gap-1.5">
             <Label htmlFor="page-name">Nama halaman</Label>
-            <Input id="page-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Mis. Jadwal pertandingan" />
+            <Input
+              id="page-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Mis. Jadwal pertandingan"
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="page-route">Route</Label>
-            <Input id="page-route" value={route} onChange={(e) => setRoute(e.target.value)} placeholder="/jadwal" className="font-mono" />
+            <Input
+              id="page-route"
+              value={route}
+              onChange={(e) => setRoute(e.target.value)}
+              placeholder="/jadwal"
+              className="font-mono"
+            />
           </div>
           <DialogFooter>
             <Button type="submit" disabled={!name.trim()}>
@@ -283,7 +274,13 @@ export function RunDialog({ children }: { children: React.ReactNode }) {
         >
           <div className="grid gap-1.5">
             <Label htmlFor="run-build">Versi build</Label>
-            <Input id="run-build" value={build} onChange={(e) => setBuild(e.target.value)} placeholder="1.4.3" className="font-mono" />
+            <Input
+              id="run-build"
+              value={build}
+              onChange={(e) => setBuild(e.target.value)}
+              placeholder="1.4.3"
+              className="font-mono"
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="run-env">Environment</Label>

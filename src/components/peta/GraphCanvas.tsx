@@ -1,10 +1,11 @@
 import { ChevronDown, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { impactStatusOf, testStatusOf, traverse } from "@/lib/peta/impact";
 import { computeLayout, edgeGeometry, HEAD_H } from "@/lib/peta/layout";
 import { usePeta } from "./context";
 import { CritLabel, Id, ImpactLabel, TestLabel } from "./labels";
+import { ConnectButton, ConnectHint } from "./ConnectControls";
 
 const MIN_Z = 0.3;
 const MAX_Z = 1.8;
@@ -17,12 +18,26 @@ interface View {
 }
 
 export function GraphCanvas() {
-  const { state, dispatch, mode, selection, select, impactSourceId, sources, showImpactFrom, feature } =
-    usePeta();
+  const {
+    state,
+    dispatch,
+    mode,
+    selection,
+    select,
+    impactSourceId,
+    sources,
+    showImpactFrom,
+    feature,
+    connection,
+    chooseFeature,
+    focusRequest,
+  } = usePeta();
+  const picking = connection !== null && connection.targetId === null;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const [view, setView] = useState<View>({ x: 40, y: 40, k: 1 });
   const containerRef = useRef<HTMLDivElement>(null);
   const fitted = useRef(false);
+  const lastFocus = useRef<typeof focusRequest>(null);
 
   const layout = useMemo(
     () => computeLayout(state.pages, state.features, state.deps, collapsed),
@@ -54,6 +69,43 @@ export function GraphCanvas() {
     fitted.current = true;
     fit();
   }, [fit]);
+
+  useEffect(() => {
+    if (
+      !focusRequest ||
+      lastFocus.current === focusRequest ||
+      mode !== "map" ||
+      selection?.id !== focusRequest.id
+    )
+      return;
+    const canvas = containerRef.current;
+    if (!canvas?.clientWidth || !canvas.clientHeight) return;
+    const pageId = state.features.find((f) => f.id === focusRequest.id)?.pageId;
+    if (!pageId) return;
+    const frame = requestAnimationFrame(() => {
+      if (collapsed.has(pageId)) {
+        setCollapsed((previous) => new Set([...previous].filter((id) => id !== pageId)));
+        return;
+      }
+      const node = layout.nodes.get(focusRequest.id);
+      if (!node) return;
+      lastFocus.current = focusRequest;
+      setView((v) => {
+        const fitScale = Math.min(
+          (canvas.clientWidth - 36) / node.w,
+          (canvas.clientHeight - 36) / node.h,
+        );
+        const k = clamp(Math.min(fitScale, Math.max(v.k, 1.05)), MIN_Z, MAX_Z);
+        return {
+          k,
+          x: canvas.clientWidth / 2 - (node.x + node.w / 2) * k,
+          y: canvas.clientHeight / 2 - (node.y + node.h / 2) * k,
+        };
+      });
+      document.getElementById(`peta-graph-node-${focusRequest.id}`)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [collapsed, focusRequest, layout, mode, selection, state.features]);
 
   // Wheel zoom anchored at the cursor; native listener so preventDefault works.
   const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
@@ -134,7 +186,7 @@ export function GraphCanvas() {
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!pointers.current.has(e.pointerId)) return;
     pointers.current.delete(e.pointerId);
-    if (moved.current < 4) select(null);
+    if (moved.current < 4 && !picking) select(null);
   };
 
   // What to emphasise.
@@ -282,10 +334,28 @@ export function GraphCanvas() {
           aria-hidden
         >
           <defs>
-            <marker id="arrow-dep" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+            <marker
+              id="arrow-dep"
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="9"
+              markerHeight="9"
+              markerUnits="userSpaceOnUse"
+              orient="auto"
+            >
               <path d="M0,0.5 L9,5 L0,9.5 Z" fill="var(--dep)" />
             </marker>
-            <marker id="arrow-impact" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+            <marker
+              id="arrow-impact"
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="10"
+              markerHeight="10"
+              markerUnits="userSpaceOnUse"
+              orient="auto"
+            >
               <path d="M0,0.5 L9,5 L0,9.5 Z" fill="var(--impact)" />
             </marker>
           </defs>
@@ -317,15 +387,31 @@ export function GraphCanvas() {
                   fill="none"
                   stroke="transparent"
                   strokeWidth={14}
-                  className="pointer-events-auto cursor-pointer"
+                  className={picking ? undefined : "pointer-events-auto cursor-pointer"}
                   onClick={() => select({ kind: "dep", id: d.id })}
                 >
                   <title>{`${d.id} · ${d.type}`}</title>
                 </path>
                 {on && !dim && (
                   <g transform={`translate(${g.mx}, ${g.my})`}>
-                    <rect x={-34} y={-9} width={68} height={18} rx={9} fill="var(--card)" stroke={isImpact ? "var(--impact)" : "var(--dep)"} strokeWidth={1} />
-                    <text textAnchor="middle" y={3.5} fontSize={9.5} fontWeight={600} fontFamily="var(--font-mono)" fill={isImpact ? "var(--impact-ink)" : "var(--accent-foreground)"}>
+                    <rect
+                      x={-34}
+                      y={-9}
+                      width={68}
+                      height={18}
+                      rx={9}
+                      fill="var(--card)"
+                      stroke={isImpact ? "var(--impact)" : "var(--dep)"}
+                      strokeWidth={1}
+                    />
+                    <text
+                      textAnchor="middle"
+                      y={3.5}
+                      fontSize={9.5}
+                      fontWeight={600}
+                      fontFamily="var(--font-mono)"
+                      fill={isImpact ? "var(--impact-ink)" : "var(--accent-foreground)"}
+                    >
                       {d.type}
                     </text>
                   </g>
@@ -339,57 +425,78 @@ export function GraphCanvas() {
         {state.features.map((f) => {
           const r = layout.nodes.get(f.id);
           if (!r || collapsed.has(f.pageId)) return null;
-          const selected = selection?.kind === "feature" && selection.id === f.id;
-          const dim = hl.active && !hl.nodes.has(f.id);
+          const selected = connection
+            ? connection.sourceId === f.id
+            : selection?.kind === "feature" && selection.id === f.id;
+          const dim = !picking && hl.active && !hl.nodes.has(f.id);
           const test = testStatusOf(state, f.id);
           const impact = impactStatusOf(state, f.id);
           const tag = hl.tags.get(f.id);
           const isSource = mode === "impact" && impactSourceId === f.id;
           return (
-            <button
-              key={f.id}
-              type="button"
-              data-nopan
-              aria-pressed={selected}
-              aria-label={`${f.id} ${f.name}, ${test}${impact !== "Tidak terindikasi" ? `, ${impact}` : ""}`}
-              onClick={() => select({ kind: "feature", id: f.id })}
-              className={cn(
-                "absolute flex flex-col justify-between rounded-xl border bg-card px-3 py-2 text-left shadow-(--shadow-node) transition-[opacity,box-shadow,border-color] duration-200 hover:border-primary/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-                selected ? "border-primary ring-2 ring-primary/25" : "border-border",
-                isSource && "border-fail ring-2 ring-fail/20",
-                tag && !isSource && tag !== "Kandidat penyebab" && "border-impact",
-                dim && "opacity-30",
-              )}
-              style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
-            >
-              {tag && (
-                <span
-                  className={cn(
-                    "absolute -top-2.5 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold",
-                    isSource
-                      ? "bg-fail text-primary-foreground"
-                      : tag === "Kandidat penyebab"
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-impact text-foreground",
-                  )}
-                >
-                  {tag}
+            <Fragment key={f.id}>
+              <button
+                id={`peta-graph-node-${f.id}`}
+                type="button"
+                data-nopan
+                aria-pressed={selected}
+                disabled={picking && selected}
+                aria-label={`${f.id} ${f.name}, ${test}${impact !== "Tidak terindikasi" ? `, ${impact}` : ""}`}
+                onClick={() => chooseFeature(f.id)}
+                className={cn(
+                  "absolute flex flex-col justify-between rounded-xl border bg-card px-3 py-2 text-left shadow-(--shadow-node) transition-[opacity,box-shadow,border-color] duration-200 hover:border-primary/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+                  selected ? "border-primary ring-2 ring-primary/25" : "border-border",
+                  picking &&
+                    (selected ? "bg-accent" : "border-dashed border-primary/65 hover:bg-accent"),
+                  isSource && "border-fail ring-2 ring-fail/20",
+                  tag && !isSource && tag !== "Kandidat penyebab" && "border-impact",
+                  dim && "opacity-30",
+                )}
+                style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
+              >
+                {tag && (
+                  <span
+                    className={cn(
+                      "absolute -top-2.5 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold",
+                      isSource
+                        ? "bg-fail text-primary-foreground"
+                        : tag === "Kandidat penyebab"
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-impact text-foreground",
+                    )}
+                  >
+                    {tag}
+                  </span>
+                )}
+                <span className="flex items-center justify-between gap-2">
+                  <Id>{f.id}</Id>
+                  <CritLabel value={f.criticality} />
                 </span>
+                <span className="truncate text-[13px] font-semibold">{f.name}</span>
+                <span className="flex items-center gap-1 overflow-hidden">
+                  <TestLabel status={test} />
+                  {impact !== "Tidak terindikasi" && <ImpactLabel status={impact} />}
+                </span>
+              </button>
+              {mode === "map" && selected && !connection && state.features.length > 1 && (
+                <ConnectButton
+                  id={f.id}
+                  iconOnly
+                  className="absolute z-10 size-11 shadow-(--shadow-panel)"
+                  style={{
+                    left: r.x + r.w - 24 / view.k,
+                    top: r.y + r.h / 2 - 22 / view.k,
+                    transform: `scale(${1 / view.k})`,
+                    transformOrigin: "top left",
+                  }}
+                />
               )}
-              <span className="flex items-center justify-between gap-2">
-                <Id>{f.id}</Id>
-                <CritLabel value={f.criticality} />
-              </span>
-              <span className="truncate text-[13px] font-semibold">{f.name}</span>
-              <span className="flex items-center gap-1 overflow-hidden">
-                <TestLabel status={test} />
-                {impact !== "Tidak terindikasi" && <ImpactLabel status={impact} />}
-              </span>
-            </button>
+            </Fragment>
           );
         })}
       </div>
 
+      <ConnectHint className="absolute top-3 right-3 left-3 z-20 max-w-md" />
       {/* Impact source picker */}
       {mode === "impact" && (
         <div
@@ -432,7 +539,15 @@ export function GraphCanvas() {
         </span>
         <span className="flex items-center gap-1.5">
           <svg width="26" height="6" aria-hidden>
-            <line x1="0" y1="3" x2="26" y2="3" stroke="var(--impact)" strokeWidth="2.4" strokeDasharray="6 4" />
+            <line
+              x1="0"
+              y1="3"
+              x2="26"
+              y2="3"
+              stroke="var(--impact)"
+              strokeWidth="2.4"
+              strokeDasharray="6 4"
+            />
           </svg>
           Potensi dampak
         </span>

@@ -11,6 +11,15 @@ export interface PetaCtx {
   mode: Mode;
   selection: Selection;
   select: (s: Selection) => void;
+  focusRequest: { id: string } | null;
+  focusFeature: (id: string) => void;
+  connection: { sourceId: string; targetId: string | null } | null;
+  chooseFeature: (id: string) => void;
+  startConnection: (id: string) => void;
+  changeConnectionTarget: () => void;
+  cancelConnection: () => void;
+  canDeleteFeature: boolean;
+  deleteFeature: (id: string) => void;
   /** Features with a recorded failure that produced impact candidates in the active run. */
   sources: string[];
   impactSourceId: string | null;

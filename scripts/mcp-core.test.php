@@ -19,3 +19,18 @@ foreach ([array_replace($input, ['features'=>[['ref'=>'sync','page'=>'outside','
     throw new RuntimeException('Invalid or duplicate proposal was accepted');
 }
 echo "MCP proposal: approval materialization, no synthetic tests, invalid/duplicate input rejected\n";
+
+$archived=$next;
+$archived['features'][0]['archived']=true;
+$archived['deps'][0]['active']=false;
+$map=mcp_visible_map($archived);
+same(['F-002'],array_column($map['features'],'id'));
+same([], $map['dependencies']);
+$sameName=['summary'=>'Tambahkan kembali', 'features'=>[['ref'=>'replacement','page'=>'P-001','name'=>'Ubah skor','evidence'=>'a:1']]];
+$restored=mcp_apply_proposal($archived,mcp_proposal($sameName));
+same('F-003',$restored['features'][2]['id']);
+same(true,$restored['features'][0]['archived']);
+$badLink=['summary'=>'Relasi arsip', 'dependencies'=>[['source'=>'F-001','target'=>'F-002','type'=>'EVENT','expected'=>'Tampil','evidence'=>'a:1']]];
+try { mcp_apply_proposal($archived,mcp_proposal($badLink)); }
+catch (DomainException) { echo "MCP archive: hidden from map, IDs preserved, links to deleted features rejected\n"; exit(0); }
+throw new RuntimeException('Dependency to archived feature was accepted');
