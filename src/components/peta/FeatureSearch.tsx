@@ -1,5 +1,5 @@
 import { Search, X } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { indexFeatures, searchFeatures } from "@/lib/peta/feature-search";
 import { usePeta } from "./context";
 
@@ -25,7 +25,7 @@ export function FeatureSearch({ busy }: { busy: boolean }) {
   const activeIndex = Math.min(active, hits.length - 1);
   const optionId = (i: number) => `${uid}-hit-${i}`;
 
-  function openSearch() {
+  const openSearch = useCallback(() => {
     const modal = dialog.current;
     if (!modal || modal.open || disabled || restoring.current) return;
     const from = entry.current?.getBoundingClientRect();
@@ -56,7 +56,22 @@ export function FeatureSearch({ busy }: { busy: boolean }) {
       .then(() => {
         if (motion.current === animation) modal.removeAttribute("data-entering");
       });
-  }
+  }, [disabled]);
+
+  useEffect(() => {
+    function onFind(event: KeyboardEvent) {
+      if (disabled || event.defaultPrevented || event.isComposing || !event.ctrlKey ||
+          event.altKey || event.shiftKey || event.metaKey || event.key.toLowerCase() !== "f") return;
+      const modal = dialog.current;
+      if (!modal || restoring.current) return;
+      if (!modal.open && document.querySelector('dialog[open], [role="dialog"][data-state="open"], [role="alertdialog"]')) return;
+      event.preventDefault();
+      if (modal.open) input.current?.focus({ preventScroll: true });
+      else openSearch();
+    }
+    window.addEventListener("keydown", onFind);
+    return () => window.removeEventListener("keydown", onFind);
+  }, [disabled, openSearch]);
 
   function closeSearch(chosen?: string) {
     const modal = dialog.current;
@@ -84,6 +99,7 @@ export function FeatureSearch({ busy }: { busy: boolean }) {
           readOnly
           disabled={disabled}
           aria-label="Cari fitur"
+          aria-keyshortcuts="Control+F"
           aria-haspopup="dialog"
           aria-controls={`${uid}-dialog`}
           aria-expanded={open}

@@ -188,7 +188,10 @@ def verification(browser,client,id,width):
     if width>700:
         browser.click('section[aria-label="Halaman Publik"] button[aria-expanded]')
         browser.expect('!document.getElementById("peta-graph-node-F-003")')
-    browser.click(trigger)
+    browser.js('window.addEventListener("keydown", e => {const d=document.querySelector(".peta-search-dialog");const a=d?.querySelector("label")?.getAnimations()[0];window.petaFindProof=[e.defaultPrevented,!!a?.effect.getKeyframes()[0]?.transform,a?.effect.getTiming().duration]}, {once:true})')
+    browser.c('Input.dispatchKeyEvent',type='keyDown',key='f',code='KeyF',windowsVirtualKeyCode=70,modifiers=2)
+    browser.c('Input.dispatchKeyEvent',type='keyUp',key='f',code='KeyF',windowsVirtualKeyCode=70,modifiers=2)
+    browser.expect('window.petaFindProof?.join(",")==="true,true,260"')
     browser.expect('document.querySelector(".peta-search-dialog")?.open && document.activeElement.getAttribute("role")==="combobox"')
     browser.expect(f'{center}(document.querySelector(".peta-search-dialog").getBoundingClientRect())')
     browser.expect('!document.querySelector(".peta-search-dialog").hasAttribute("data-entering") && document.activeElement.getBoundingClientRect().top < document.querySelector(\'input[aria-label="Cari fitur"]\').getBoundingClientRect().top')
@@ -207,7 +210,7 @@ def verification(browser,client,id,width):
     if width>700:
         browser.expect('(()=>{const n=document.getElementById("peta-graph-node-F-003");if(n?.getAttribute("aria-pressed")!=="true")return false;const r=n.getBoundingClientRect(),p=n.closest(".canvas-dots").getBoundingClientRect();return Math.abs(r.left+r.width/2-p.left-p.width/2)<2 && Math.abs(r.top+r.height/2-p.top-p.height/2)<2})()')
     assert client.get(id)==before_search and len(browser.puts)==writes and not browser.errors
-    print(f'{width}px: centered search, upward transition, archived feature excluded, Escape, direct focus, no writes.',flush=True)
+    print(f'{width}px: Ctrl+F uses the toolbar animation; click, Escape, focus, archive filtering and no writes verified.',flush=True)
 
 with tempfile.TemporaryDirectory(dir=tmp,prefix='peta-connect-isolated-') as td,contextlib.ExitStack() as stack:
     d=Path(td);port, log=fixture(d,stack); client=Client(port);client.login()

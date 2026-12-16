@@ -20,7 +20,7 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-it("opens the search from an input and selects only active features without saving", () => {
+it.each(["click", "Ctrl+F"])("opens search from %s and selects only active features without saving", (entry) => {
   const request = vi.fn();
   vi.stubGlobal("fetch", request);
   Object.defineProperty(proto, "showModal", {
@@ -52,13 +52,18 @@ it("opens the search from an input and selects only active features without savi
   );
   const trigger = screen.getByRole("textbox", { name: "Cari fitur" });
   expect(trigger).toHaveAttribute("placeholder", "Cari fitur…");
-  fireEvent.focus(trigger);
+  if (entry === "click") fireEvent.click(trigger);
+  else expect(fireEvent.keyDown(document.body, { key: "f", ctrlKey: true })).toBe(false);
   const dialog = within(screen.getByRole("dialog", { name: "Cari fitur" }));
   const input = dialog.getByRole("combobox");
   expect(input).toHaveFocus();
   fireEvent.change(input, { target: { value: hidden.id } });
   expect(dialog.queryAllByRole("option")).toHaveLength(0);
   fireEvent.change(input, { target: { value: active.id } });
+  if (entry === "Ctrl+F") {
+    expect(fireEvent.keyDown(input, { key: "f", ctrlKey: true })).toBe(false);
+    expect(input).toHaveValue(active.id);
+  }
   expect(dialog.getByRole("option", { name: new RegExp(active.name) })).toBeVisible();
   fireEvent.keyDown(input, { key: "Enter" });
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

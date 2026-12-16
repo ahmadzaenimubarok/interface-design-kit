@@ -1,6 +1,6 @@
 # Cari fitur di Peta Testing
 
-Kolom **Cari fitur…** berada di tengah toolbar. Fokus pada kolom membuka dialog native dengan overlay dan meneruskan fokus ke input yang dapat diketik. Animasi masuk bergerak dari posisi kolom asli; `prefers-reduced-motion` meniadakannya. Esc atau Tutup mengembalikan fokus ke kolom tanpa membuka ulang dialog. Panah atas/bawah memilih saran dan Enter membuka fitur.
+Kolom **Cari fitur…** berada di tengah toolbar. Klik kolom atau tekan **Ctrl+F** untuk membuka dialog dan langsung mengetik. Keduanya memakai animasi yang sama, dari posisi kolom toolbar ke dialog; `prefers-reduced-motion` meniadakannya. Ctrl+F menggantikan pencarian browser saat pencarian fitur tersedia dan tidak mereset kata kunci jika dialog sudah terbuka. Pencarian tidak mengambil alih saat proyek sedang sibuk, penghubung relasi aktif, atau modal lain terbuka. Esc atau Tutup mengembalikan fokus ke kolom tanpa membuka ulang dialog. Panah atas/bawah memilih saran dan Enter membuka fitur.
 
 Pencarian memakai snapshot aktif yang sudah dimuat pada proyek terpilih: nama fitur, ID (misalnya `F-024` / `F024`), nama atau rute halaman. Fitur arsip dikecualikan. Maksimal 30 saran dirender; query dapat dipersempit. Hasil menampilkan nama, ID, dan halaman agar nama yang sama mudah dibedakan. Memilih hasil membuka Feature map, membuka grup yang dilipat bila perlu, memusatkan kartu pada kanvas dan menampilkan detail. Tampilan ponsel membuka detail langsung. Sesi pencarian tidak memanggil API, tidak mengubah snapshot, dan tidak membuat draft atau revisi.
 
