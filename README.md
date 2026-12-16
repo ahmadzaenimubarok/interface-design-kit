@@ -15,7 +15,7 @@ Peta Testing membantu QA memetakan fitur per halaman, mencatat hasil pengujian, 
 
 ## Pengembangan
 
-Implementasi aktif berada di branch `feature/mariadb-projects`. Proyek berawal dari [Lovable](https://lovable.dev/projects/707d97cc-b923-4870-9368-44fa9fb2fa76); branch `main` tetap tersambung ke Lovable. Frontend aktif memakai React, Vite, dan Tailwind. Backend memakai PHP-FPM dan MariaDB, dengan Nginx untuk melayani aset dan merutekan request. Node dipakai untuk build dan test, bukan sebagai server produksi.
+Branch `main` adalah sumber utama pengembangan Peta Testing. Proyek ini berawal dari Lovable, tetapi pengembangan dan deployment saat ini tidak memerlukan editor Lovable. Frontend memakai React, Vite, dan Tailwind. Backend memakai PHP-FPM dan MariaDB, dengan Nginx untuk melayani aset dan merutekan request. Node dipakai untuk build dan test, bukan sebagai server produksi.
 
 Prasyarat: Node.js 22.12+, Bun, PHP dengan `pdo_mysql` dan `mbstring`, serta MariaDB.
 
