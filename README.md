@@ -1,46 +1,52 @@
-# Interface Design Kit
+# Peta Testing
 
-build ini untuk UI UX nya saja
+Peta Testing membantu QA memetakan fitur per halaman, mencatat hasil pengujian, dan melihat fitur mana yang perlu diuji ulang saat sesuatu gagal. Setiap proyek memiliki peta, run, dan riwayatnya sendiri.
 
-This project was built with [Lovable](https://lovable.dev).
+[Buka Peta Testing](https://feature.ahmadzaenimubarok.my.id/) · Akses aplikasi memerlukan login pemilik.
 
-## Build with Lovable
+## Cara pakai
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/707d97cc-b923-4870-9368-44fa9fb2fa76).
+- **Feature map:** buat halaman dan kartu fitur. Klik kartu untuk melihat detail, dependency masuk/keluar, dan riwayat hasil tes.
+- **Cari fitur:** klik kolom di tengah toolbar, lalu ketik nama atau ID seperti `F-024`. Saran menampilkan nama, ID, dan halaman. Memilih saran memusatkan kartu di desktop atau langsung membuka detail di HP.
+- **Hubungkan fitur:** pilih kartu sumber, tekan **+**, lalu pilih kartu target. Isi detail dependency dan simpan. Arah panah adalah **sumber perubahan → fitur yang dipengaruhi**.
+- **Hapus fitur:** buka detail, tekan ikon tempat sampah, lalu konfirmasi. Kartu hilang dari peta aktif dan relasinya dinonaktifkan; riwayat tes tetap tersimpan.
+- **Impact dan Regression:** catat hasil pada run aktif. Status **Gagal** membantu menemukan kandidat yang terdampak dan mengisi antrean uji ulang; bukan bukti bahwa fitur lain otomatis gagal.
+- **Usulan agent:** agent dapat membaca peta dan mengajukan penambahan lewat MCP. Perubahan baru masuk setelah pemilik menyetujui draft.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+## Pengembangan
 
-## Static React development
+Implementasi aktif berada di branch `feature/mariadb-projects`. Proyek berawal dari [Lovable](https://lovable.dev/projects/707d97cc-b923-4870-9368-44fa9fb2fa76); branch `main` tetap tersambung ke Lovable. Frontend aktif memakai React, Vite, dan Tailwind. Backend memakai PHP-FPM dan MariaDB, dengan Nginx untuk melayani aset dan merutekan request. Node dipakai untuk build dan test, bukan sebagai server produksi.
 
-This standalone rewrite uses React, Vite and the original Tailwind styles instead of TanStack Start and Nitro. The `main` branch remains connected to Lovable; keep the static rewrite separate unless that integration is intentionally retired.
-
-Use Node.js 22.12+ and Bun (the existing `bun.lock` pins dependencies):
+Prasyarat: Node.js 22.12+, Bun, PHP dengan `pdo_mysql` dan `mbstring`, serta MariaDB.
 
 ```sh
 bun install --frozen-lockfile
-npm run dev
+npm exec -- tsc --noEmit
 npm test
+php scripts/mcp-core.test.php
+php scripts/owner-session.test.php
+php scripts/password-store.test.php
 npm run build
-npm run preview
 ```
 
-Serve only `dist/` from Nginx. This app uses one root page with shareable `?mode=impact` and `?mode=regression` URLs. Node is used to build the frontend, not as a server process. Data is now loaded and saved through the same-origin PHP API in `server/projects.php`; serving only the static files without that API does not provide a working workspace.
+`npm run dev` dan `npm run preview` hanya menjalankan frontend; workspace yang lengkap perlu endpoint PHP **same-origin** dan sesi login. Untuk menguji aplikasi dari browser tanpa memakai data produksi, gunakan runner di bawah.
 
-## MariaDB workspace
+## Penyimpanan, deploy, dan MCP
 
-- `server/projects.sql` creates the project catalog and a table-scoped MariaDB account. Run as a database administrator. The PHP-FPM pool runs under its dedicated OS account `peta_testing_app`; MariaDB authenticates that account over a local Unix socket. Do not publish the `server/` or `docs/` directories.
-- `bun scripts/export-demo.ts | sudo mariadb` seeds **Dummy · Skor Turnamen** once without overwriting its state. Use **Tambah proyek** in the toolbar to start with an empty graph, and the **Proyek** selector to switch.
-- `GET /api/projects`, `POST /api/projects`, `GET /api/projects/:id`, and `PUT /api/projects/:id` are the owner-only API. Browser users sign in at `/login` over HTTPS. Nginx checks the owner session through an internal route; project endpoints and draft review also verify the same session in PHP. The password hash is provisioned outside the repository.
-- Each project stores its own validated JSON snapshot in MariaDB. Saves use an atomic version check and reject stale writes (HTTP 409). This preserves the current prototype's behavior and is a first persistence step, not the fully normalized SDD schema. In particular, separate relational tables, multi-user ACLs, and full historical graph snapshots are not implemented here.
+- `server/projects.sql` dan `server/mcp.sql` menyiapkan katalog proyek dan antrean draft. PHP-FPM berjalan dengan akun layanan khusus; MariaDB memakai autentikasi Unix socket. Untuk data contoh, `bun scripts/export-demo.ts | sudo mariadb` menyisipkan **Dummy · Skor Turnamen** tanpa menimpa data yang sudah ada.
+- Nginx hanya menyajikan `dist/` sebagai web root. Endpoint PHP yang diperlukan dirutekan secara eksplisit; jangan memublikasikan `server/` atau `docs/`. Lihat contoh [konfigurasi Nginx](server/feature.nginx.conf) dan [pool PHP-FPM](server/peta-testing.fpm.conf).
+- Setiap proyek menyimpan snapshot JSON berversi. Simpan data memakai pemeriksaan versi dan menolak penulisan usang (`409`). Jika peta sudah berubah sejak draft dibuat, agent harus membaca versi terbaru dan mengirim draft baru. Membuka pencarian, memilih kartu, atau membatalkan aksi tidak menaikkan versi.
+- Sesi pemilik berlaku untuk website, API proyek, dan review draft. **Ganti password** tidak merotasi token MCP. Kredensial dan sesi disimpan di luar web root; jangan masukkan token atau password ke repo.
+- MCP hanya mengekspos daftar proyek, baca peta, dan kirim draft. Simak [panduan MCP](server/MCP.md) untuk autentikasi, alur review, serta prosedur deploy dan verifikasi.
 
-## Agent screening
+### Uji browser terisolasi
 
-The [Peta Testing MCP](server/MCP.md) lets a scoped agent read maps and submit additions for owner review. It cannot apply changes or record test outcomes on its own.
+Runner ini memerlukan Chromium, Python dengan `websockets`, serta akses MariaDB lokal melalui `sudo -n mariadb`. Runner membuat dan membersihkan schema/akun fixture sementara, tanpa memakai kredensial atau data proyek produksi.
 
-## Owner password
+```sh
+TEST_DIST="${TMPDIR:-$HOME/.hermes/cache/scratch}/peta-test-dist"
+npm run build -- --outDir "$TEST_DIST"
+python3 scripts/connect-flow-integration.py "$PWD" "$TEST_DIST"
+```
 
-After signing in, the **Ganti password** link opens `/account/password`. The form verifies the current password and replaces only the `ahmad` website credential; it does not rotate the MCP bearer token. The new password is stored only as a bcrypt hash. Changing it invalidates every existing website session. Use **Keluar** on the account page to end the current session without rotating the password.
-
-The website credential file is `/var/lib/peta-testing-auth/owner.htpasswd`, outside the web root. Sessions live in the dedicated FPM account's private `/var/lib/peta-testing-sessions` directory (mode `0700`) and expire after eight hours. The initial password file under the operator's home directory is bootstrap-only and does not track subsequent changes. Run `php scripts/owner-session.test.php` and `php scripts/password-store.test.php`; only exercise a successful rotation against an isolated fixture, not the live owner's credential.
+Dokumentasi detail: [Cari fitur](docs/CARI-FITUR.md) · [Hubungkan fitur](docs/HUBUNGKAN-FITUR.md) · [Hapus fitur](docs/HAPUS-FITUR.md).
