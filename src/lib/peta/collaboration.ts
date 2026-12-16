@@ -37,4 +37,4 @@ export function rebaseRecords(base: PetaState, pending: PendingRecord[]): PetaSt
 }
 
 export type PresenceCursor = { anchor: string; x: number; y: number };
-export type Peer = { id: string; cursor: PresenceCursor | null };
+export type Peer = { id: string; cursor: PresenceCursor | null; featureId?: string };

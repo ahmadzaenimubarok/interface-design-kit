@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Peer, PresenceCursor } from "./collaboration";
 import { exchangePresence, ProjectApiError } from "./projects-api";
 
-export function usePresence(projectId: number, pull: (version: number) => Promise<void>) {
+export function usePresence(projectId: number, pull: (version: number) => Promise<void>, openFeature: string | null) {
   const [tab] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, "0")).join(""));
   const [peers, setPeers] = useState<Peer[]>([]);
   const [connected, setConnected] = useState(false);
@@ -13,6 +13,13 @@ export function usePresence(projectId: number, pull: (version: number) => Promis
     cursor.current = value;
     wake.current();
   }, []);
+
+  const featureId = useRef(openFeature);
+  useEffect(() => {
+    if (featureId.current === openFeature) return;
+    featureId.current = openFeature;
+    wake.current();
+  }, [openFeature]);
 
   useEffect(() => {
     let stopped = false;
@@ -37,8 +44,9 @@ export function usePresence(projectId: number, pull: (version: number) => Promis
       last = performance.now();
       const timeout = window.setTimeout(() => controller.abort(), 4000);
       try {
-        const response = await exchangePresence(projectId, tab, cursor.current, false, controller.signal);
+        const response = await exchangePresence(projectId, tab, cursor.current, featureId.current, false, controller.signal);
         if (stopped || currentEpoch !== epoch) return;
+        if (!Array.isArray(response.peers) || !Number.isInteger(response.version)) throw new Error("Invalid presence response");
         failures = 0;
         setConnected(true);
         setPeers(response.peers);
@@ -59,6 +67,7 @@ export function usePresence(projectId: number, pull: (version: number) => Promis
       }
     }
     wake.current = () => {
+      if (!attempted) return;
       if (pending) wakeAfter = true;
       else if (!failures) schedule(Math.max(0, 250 - (performance.now() - last)));
     };
@@ -67,7 +76,7 @@ export function usePresence(projectId: number, pull: (version: number) => Promis
       cursor.current = null;
       window.clearTimeout(timer);
       pending?.abort();
-      if (attempted) void exchangePresence(projectId, tab, null, true).catch(() => {});
+      if (attempted) void exchangePresence(projectId, tab, null, null, true).catch(() => {});
     }
     function onVisibility() {
       if (document.hidden) {

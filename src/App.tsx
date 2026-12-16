@@ -32,7 +32,6 @@ export function App({
 }) {
   const mode: Mode = useMode();
   const { state: snapshot, status, dispatch, flush, pull, conflictData, discardLocal } = useSavedProject(project);
-  const presence = usePresence(project.project.id, pull);
   const state = useMemo(() => activeMap(snapshot), [snapshot]);
   const [selection, setSelection] = useState<Selection>(null);
   const [focusRequest, setFocusRequest] = useState<PetaCtx["focusRequest"]>(null);
@@ -41,6 +40,13 @@ export function App({
   if (mode !== "map" && connection) setConnection(null);
   if (mode !== "map" && focusRequest) setFocusRequest(null);
   const picking = connection !== null && connection.targetId === null;
+  const openFeature = !connection && selection?.kind === "feature" && state.features.some((f) => f.id === selection.id) ? selection.id : null;
+  const presence = usePresence(project.project.id, pull, openFeature);
+  const featureViewers = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const peer of presence.peers) if (peer.featureId) counts.set(peer.featureId, (counts.get(peer.featureId) ?? 0) + 1);
+    return counts;
+  }, [presence.peers]);
   useEffect(() => {
     if (!picking) return;
     const escape = (event: KeyboardEvent) => {
@@ -122,6 +128,7 @@ export function App({
           });
         } else toast.success(`${name}: ${status} dicatat`);
       },
+      featureViewers,
       feature: (id) => state.features.find((f) => f.id === id),
       page: (id) => state.pages.find((p) => p.id === id),
       dep: (id) => state.deps.find((d) => d.id === id),
@@ -131,6 +138,7 @@ export function App({
       mode,
       selection,
       focusRequest,
+      featureViewers,
       connection,
       sources,
       impactSourceId,

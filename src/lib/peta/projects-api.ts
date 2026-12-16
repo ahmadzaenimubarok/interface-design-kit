@@ -40,5 +40,5 @@ export const createProject = (name: string) =>
   request<ProjectData>("/api/projects", "POST", { name });
 export const saveProject = (id: number, version: number, state: PetaState) =>
   request<{ version: number }>(`/api/projects/${id}`, "PUT", { version, state });
-export const exchangePresence = (id: number, tab: string, cursor: PresenceCursor | null, leave = false, signal?: AbortSignal) =>
-  request<{ version: number; peers: Peer[] }>(`/api/projects/${id}?live=1`, "POST", { tab, cursor, leave }, { keepalive: leave, signal: signal ?? null });
+export const exchangePresence = (id: number, tab: string, cursor: PresenceCursor | null, featureId: string | null, leave = false, signal?: AbortSignal) =>
+  request<{ version: number; peers: Peer[] }>(`/api/projects/${id}?live=1`, "POST", { tab, cursor, featureId, leave }, { keepalive: leave, signal: signal ?? null });

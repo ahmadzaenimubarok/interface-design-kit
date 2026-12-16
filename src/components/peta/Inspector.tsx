@@ -8,6 +8,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
+import { FeaturePresence } from "./FeaturePresence";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -364,7 +365,7 @@ function DeleteFeature({ id, name, relations }: { id: string; name: string; rela
 }
 
 function FeatureDetail({ id }: { id: string }) {
-  const { state, feature, page, sources, showImpactFrom } = usePeta();
+  const { state, feature, page, sources, showImpactFrom, featureViewers } = usePeta();
   const f = feature(id);
   if (!f) return null;
   const p = page(f.pageId);
@@ -401,6 +402,7 @@ function FeatureDetail({ id }: { id: string }) {
         <div className="mt-3 flex flex-wrap gap-1.5">
           <TestLabel status={testStatusOf(state, id)} />
           <ImpactLabel status={impactStatusOf(state, id)} />
+          <FeaturePresence count={featureViewers?.get(id)} />
         </div>
       </header>
 

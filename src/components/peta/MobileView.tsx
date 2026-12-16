@@ -1,3 +1,4 @@
+import { FeaturePresence } from "./FeaturePresence";
 import { ArrowLeft } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ export function MobileView() {
     chooseFeature,
     focusRequest,
   } = usePeta();
+  const { featureViewers } = usePeta();
   const focusedLabel = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (mode !== "map" || selection?.kind !== "feature" || selection.id !== focusRequest?.id)
@@ -180,6 +182,7 @@ export function MobileView() {
                         </span>
                         <span className="mt-1.5 flex flex-wrap gap-1">
                           <TestLabel status={testStatusOf(state, f.id)} />
+                          <FeaturePresence count={featureViewers?.get(f.id)} />
                           {impact !== "Tidak terindikasi" && <ImpactLabel status={impact} />}
                         </span>
                       </button>

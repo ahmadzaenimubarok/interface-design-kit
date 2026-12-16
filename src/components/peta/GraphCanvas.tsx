@@ -19,6 +19,8 @@ interface View {
   k: number;
 }
 
+import { FeaturePresence } from "./FeaturePresence";
+
 export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (cursor: PresenceCursor | null) => void }) {
   const {
     state,
@@ -449,6 +451,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
             : selection?.kind === "feature" && selection.id === f.id;
           const dim = !picking && hl.active && !hl.nodes.has(f.id);
           const test = testStatusOf(state, f.id);
+          const viewers = peers.filter((peer) => peer.featureId === f.id).length;
           const impact = impactStatusOf(state, f.id);
           const tag = hl.tags.get(f.id);
           const isSource = mode === "impact" && impactSourceId === f.id;
@@ -461,7 +464,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
                 data-nopan
                 aria-pressed={selected}
                 disabled={picking && selected}
-                aria-label={`${f.id} ${f.name}, ${test}${impact !== "Tidak terindikasi" ? `, ${impact}` : ""}`}
+                aria-label={`${f.id} ${f.name}, ${test}${impact !== "Tidak terindikasi" ? `, ${impact}` : ""}${viewers ? `, sedang dicek di ${viewers} tab lain` : ""}`}
                 onClick={() => chooseFeature(f.id)}
                 className={cn(
                   "absolute flex flex-col justify-between rounded-xl border bg-card px-3 py-2 text-left shadow-(--shadow-node) transition-[opacity,box-shadow,border-color] duration-200 hover:border-primary/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
@@ -474,6 +477,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
                 )}
                 style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
               >
+                <FeaturePresence count={viewers} floating />
                 {tag && (
                   <span
                     className={cn(

@@ -23,22 +23,26 @@ function peta_presence_cursor(mixed $value): ?array {
     return ['anchor'=>$anchor,'x'=>$value['x'],'y'=>$value['y']];
 }
 
-function peta_presence_update(array $entries, string $id, ?array $cursor, bool $leave, float $now): array {
+function peta_presence_update(array $entries, string $id, ?array $cursor, bool $leave, float $now, ?string $featureId = null): array {
     foreach ($entries as $key=>$entry) {
         if (($entry['at'] ?? 0) <= $now - 8) unset($entries[$key]);
     }
     if ($leave) unset($entries[$id]);
-    elseif (isset($entries[$id]) || count($entries) < 40) $entries[$id]=['at'=>$now,'cursor'=>$cursor];
+    elseif (isset($entries[$id]) || count($entries) < 40) $entries[$id]=['at'=>$now,'cursor'=>$cursor,'featureId'=>$featureId];
     return $entries;
 }
 
 function peta_presence_peers(array $entries, string $id): array {
     $peers=[];
-    foreach ($entries as $key=>$entry) if ($key !== $id) $peers[]=['id'=>$key,'cursor'=>$entry['cursor']];
+    foreach ($entries as $key=>$entry) if ($key !== $id) {
+        $peer=['id'=>$key,'cursor'=>$entry['cursor']];
+        if (isset($entry['featureId'])) $peer['featureId']=$entry['featureId'];
+        $peers[]=$peer;
+    }
     return $peers;
 }
 
-function peta_presence_exchange(int $project, string $id, ?array $cursor, bool $leave): array {
+function peta_presence_exchange(int $project, string $id, ?array $cursor, bool $leave, ?string $featureId = null): array {
     // Service-owned, outside the web root. Use one lock per project, never per cursor.
     $path='/var/lib/peta-testing-sessions/presence/'.$project.'.json';
     $handle=fopen($path,'c+');
@@ -47,7 +51,7 @@ function peta_presence_exchange(int $project, string $id, ?array $cursor, bool $
         if (!flock($handle,LOCK_EX)) throw new RuntimeException('Presence lock unavailable');
         $raw=stream_get_contents($handle);
         $entries=$raw ? json_decode($raw,true,16,JSON_THROW_ON_ERROR) : [];
-        $entries=peta_presence_update($entries,$id,$cursor,$leave,microtime(true));
+        $entries=peta_presence_update($entries,$id,$cursor,$leave,microtime(true),$featureId);
         $encoded=json_encode($entries,JSON_THROW_ON_ERROR);
         rewind($handle);
         if (!ftruncate($handle,0) || fwrite($handle,$encoded)!==strlen($encoded)) throw new RuntimeException('Presence write failed');

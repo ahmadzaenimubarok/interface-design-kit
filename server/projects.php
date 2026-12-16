@@ -107,11 +107,13 @@ try {
         if (!is_string($tab) || !preg_match('/^[a-f0-9]{32}$/D',$tab) || !is_bool($leave)) reply(422,['error'=>'Sesi kolaborasi tidak valid.']);
         try { $cursor=peta_presence_cursor($input['cursor'] ?? null); }
         catch (DomainException $e) { reply(422,['error'=>$e->getMessage()]); }
+        $featureId=$input['featureId'] ?? null;
+        if ($featureId!==null && (!is_string($featureId) || !preg_match('/^[A-Za-z0-9_-]{1,100}$/D',$featureId))) reply(422,['error'=>'ID fitur tidak valid.']);
         $check=$db->prepare('SELECT version FROM projects WHERE id=?');
         $check->execute([$id]);
         $liveVersion=$check->fetchColumn();
         if ($liveVersion===false) reply(404,['error'=>'Proyek tidak ditemukan.']);
-        reply(200,['version'=>(int)$liveVersion,'peers'=>peta_presence_exchange($id,$tab,$cursor,$leave)]);
+        reply(200,['version'=>(int)$liveVersion,'peers'=>peta_presence_exchange($id,$tab,$cursor,$leave,$featureId)]);
     }
     $stmt = $db->prepare('SELECT id, name, description, seed_key, version, snapshot FROM projects WHERE id = ?');
     $stmt->execute([$id]);

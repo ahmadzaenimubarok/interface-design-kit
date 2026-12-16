@@ -228,6 +228,20 @@ def verify_collaboration(a,b,client,id,other_id):
     move(a,'F-001'); move(b,'F-002')
     for tab in (a,b): tab.expect('document.querySelectorAll("[data-peta-cursor]").length===1 && document.querySelector("[data-peta-cursor]").innerText==="Pemilik"')
     assert a.js('document.querySelector("[data-peta-cursor]").dataset.petaCursor')!=b.js('document.querySelector("[data-peta-cursor]").dataset.petaCursor')
+    a.card('F-001'); b.card('F-002')
+    a.expect('document.querySelector("#peta-graph-node-F-002 [data-peta-feature-presence]")?.innerText==="Sedang dicek" && !document.querySelector("#peta-graph-node-F-001 [data-peta-feature-presence]")')
+    b.expect('!!document.querySelector("#peta-graph-node-F-001 [data-peta-feature-presence]")')
+    b.card('F-001')
+    a.expect('document.querySelector("aside [data-peta-feature-presence]")?.innerText==="Sedang dicek di 1 tab lain" && !document.querySelector("#peta-graph-node-F-002 [data-peta-feature-presence]")')
+    if os.environ.get('PETA_QA_SCREENSHOTS'):
+        (Path(os.environ['PETA_QA_SCREENSHOTS'])/'peta-feature-presence.png').write_bytes(base64.b64decode(a.c('Page.captureScreenshot',format='png')['data']))
+    b.c('Emulation.setDeviceMetricsOverride',width=390,height=800,deviceScaleFactor=1,mobile=True)
+    b.expect('Array.from(document.querySelectorAll("[data-peta-feature-presence]")).some(e=>e.innerText==="Sedang dicek di 1 tab lain" && e.getClientRects().length)')
+    if os.environ.get('PETA_QA_SCREENSHOTS'):
+        (Path(os.environ['PETA_QA_SCREENSHOTS'])/'peta-feature-presence-mobile.png').write_bytes(base64.b64decode(b.c('Page.captureScreenshot',format='png')['data']))
+    b.click('main button','Kembali ke daftar')
+    a.expect('!document.querySelector("[data-peta-feature-presence]")')
+    b.c('Emulation.setDeviceMetricsOverride',width=1440,height=850,deviceScaleFactor=1,mobile=False)
     assert client.get(id)==before
     if os.environ.get('PETA_QA_SCREENSHOTS'):
         (Path(os.environ['PETA_QA_SCREENSHOTS'])/'peta-collaboration.png').write_bytes(base64.b64decode(a.c('Page.captureScreenshot',format='png')['data']))

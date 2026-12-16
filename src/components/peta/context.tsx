@@ -25,6 +25,7 @@ export interface PetaCtx {
   impactSourceId: string | null;
   showImpactFrom: (featureId: string) => void;
   record: (featureId: string, status: TestResult["status"], note: string) => void;
+  featureViewers?: ReadonlyMap<string, number>;
   feature: (id: string) => Feature | undefined;
   page: (id: string) => Page | undefined;
   dep: (id: string) => Dependency | undefined;
