@@ -171,7 +171,12 @@ export function TopBar({
               : "Belum tersimpan"}
         </span>
         <a
-          href="/mcp/review"
+          href={`/mcp/review?project_id=${projectId}`}
+          aria-disabled={busy || undefined}
+          tabIndex={busy ? -1 : undefined}
+          onClick={(event) => {
+            if (busy) event.preventDefault();
+          }}
           className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-xs font-semibold whitespace-nowrap hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Inbox aria-hidden className="hidden size-4 sm:block" />

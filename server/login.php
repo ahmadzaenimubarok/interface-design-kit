@@ -13,6 +13,18 @@ $destinations = ['review'=>'/mcp/review','password'=>'/account/password','impact
 $nextValue = $method === 'POST' ? ($_POST['next'] ?? '') : ($_GET['next'] ?? '');
 $next = is_string($nextValue) && isset($destinations[$nextValue]) ? $nextValue : '';
 $destination = $destinations[$next] ?? '/';
+$reviewArgs=[];
+if ($next==='review') {
+    $params=$method==='POST' ? $_POST : $_GET;
+    $projectId=filter_var($params['project_id'] ?? '',FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+    $draftId=filter_var($params['draft'] ?? '',FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+    if ($projectId) {
+        $reviewArgs['project_id']=$projectId;
+        if ($draftId) $reviewArgs['draft']=$draftId;
+        $destination.='?'.http_build_query($reviewArgs);
+        if ($draftId) $destination.='#draft-'.$draftId;
+    }
+}
 $hash = peta_owner_hash();
 if (peta_claim_valid($_SESSION, $hash, time())) { session_write_close(); header('Location: '.$destination,true,303); exit; }
 $_SESSION['login_csrf'] ??= bin2hex(random_bytes(32));
@@ -62,6 +74,7 @@ $escape = fn(string $value) => htmlspecialchars($value,ENT_QUOTES|ENT_SUBSTITUTE
 <form method="post" action="/login" novalidate>
 <input type="hidden" name="csrf" value="<?=$escape($csrf)?>">
 <input type="hidden" name="next" value="<?=$escape($next)?>">
+<?php foreach ($reviewArgs as $field=>$value): ?><input type="hidden" name="<?=$escape($field)?>" value="<?=$escape($value)?>"><?php endforeach; ?>
 <label class="field" for="owner-username">Username<input id="owner-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="64" value="<?=$escape($username)?>"></label>
 <label class="field" for="owner-password">Password<input id="owner-password" type="password" name="password" autocomplete="current-password" required maxlength="1024"></label>
 <?php if ($error !== ''): ?><p class="notice" role="alert"><?=$escape($error)?></p><?php endif; ?>

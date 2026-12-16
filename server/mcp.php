@@ -93,6 +93,7 @@ try {
         $add->execute([$project,$base,$digest,mcp_json($proposal)]);
         $lookup->execute([$project,$digest]); $existing=$lookup->fetch(PDO::FETCH_ASSOC);
     }
-    tool_result($id,['draft_id'=>(int)$existing['id'],'status'=>$existing['status'],'project_id'=>$project,'review_url'=>'https://feature.ahmadzaenimubarok.my.id/mcp/review#draft-'.(int)$existing['id'],'pages'=>count($proposal['pages']),'features'=>count($proposal['features']),'dependencies'=>count($proposal['dependencies'])]);
+    $draftId=(int)$existing['id'];
+    tool_result($id,['draft_id'=>$draftId,'status'=>$existing['status'],'project_id'=>$project,'review_url'=>"https://feature.ahmadzaenimubarok.my.id/mcp/review?project_id=$project&draft=$draftId#draft-$draftId",'pages'=>count($proposal['pages']),'features'=>count($proposal['features']),'dependencies'=>count($proposal['dependencies'])]);
 } catch (DomainException $e) { tool_result($id,['error'=>$e->getMessage()],true); }
 catch (Throwable $e) { error_log('Peta MCP request failed: '.$e::class); rpc_error($id,-32603,'Internal error'); }
