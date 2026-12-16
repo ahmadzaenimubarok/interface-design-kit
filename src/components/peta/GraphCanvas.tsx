@@ -7,6 +7,8 @@ import { usePeta } from "./context";
 import { CritLabel, Id, ImpactLabel, TestLabel } from "./labels";
 import { ConnectButton, ConnectHint } from "./ConnectControls";
 
+import type { Peer, PresenceCursor } from "@/lib/peta/collaboration";
+
 const MIN_Z = 0.3;
 const MAX_Z = 1.8;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -17,7 +19,7 @@ interface View {
   k: number;
 }
 
-export function GraphCanvas() {
+export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (cursor: PresenceCursor | null) => void }) {
   const {
     state,
     dispatch,
@@ -156,6 +158,19 @@ export function GraphCanvas() {
     moved.current = 0;
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && mode === "map") {
+      const target = (e.target as Element).closest<HTMLElement>("[data-presence-anchor]");
+      const anchor = target?.dataset["presenceAnchor"];
+      const rect = target?.getBoundingClientRect();
+      if (rect?.width && rect.height && anchor) {
+        setCursor({ anchor, x: clamp((e.clientX - rect.left) / rect.width, 0, 1), y: clamp((e.clientY - rect.top) / rect.height, 0, 1) });
+      } else {
+        const canvas = e.currentTarget.getBoundingClientRect();
+        const x = (e.clientX - canvas.left - view.x) / view.k;
+        const y = (e.clientY - canvas.top - view.y) / view.k;
+        setCursor({ anchor: "_canvas", x: clamp((x + 32768) / 65536, 0, 1), y: clamp((y + 32768) / 65536, 0, 1) });
+      }
+    }
     const prev = pointers.current.get(e.pointerId);
     if (!prev) return;
     const cur = { x: e.clientX, y: e.clientY };
@@ -249,6 +264,8 @@ export function GraphCanvas() {
       return next;
     });
 
+  useEffect(() => () => setCursor(null), [mode, setCursor]);
+
   return (
     <div
       ref={containerRef}
@@ -259,6 +276,7 @@ export function GraphCanvas() {
       }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
+      onPointerLeave={() => setCursor(null)}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
@@ -276,6 +294,7 @@ export function GraphCanvas() {
             <section
               key={p.id}
               aria-label={`Halaman ${p.name}`}
+              data-presence-anchor={p.id}
               className="absolute rounded-2xl border border-border bg-card/70 backdrop-blur-sm"
               style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
             >
@@ -437,6 +456,7 @@ export function GraphCanvas() {
             <Fragment key={f.id}>
               <button
                 id={`peta-graph-node-${f.id}`}
+                data-presence-anchor={f.id}
                 type="button"
                 data-nopan
                 aria-pressed={selected}
@@ -496,6 +516,24 @@ export function GraphCanvas() {
         })}
       </div>
 
+      {mode === "map" && peers.map(({ id, cursor }) => {
+        if (!cursor) return null;
+        const box = layout.nodes.get(cursor.anchor) ?? layout.pages.get(cursor.anchor);
+        if (!box && cursor.anchor !== "_canvas") return null;
+        const x = box ? box.x + box.w * cursor.x : cursor.x * 65536 - 32768;
+        const y = box ? box.y + box.h * cursor.y : cursor.y * 65536 - 32768;
+        const color = `hsl(${parseInt(id.slice(0, 4), 16) % 360} 66% 32%)`;
+        return (
+          <div key={id} data-peta-cursor={id} aria-hidden="true"
+            className="pointer-events-none absolute top-0 left-0 z-20 motion-safe:transition-transform motion-safe:duration-150"
+            style={{ color, transform: `translate(${view.x + x * view.k}px, ${view.y + y * view.k}px)` }}>
+            <svg width="16" height="20" viewBox="0 0 16 20" className="drop-shadow-sm">
+              <path d="M2 1v16l4.3-4.3 2.6 5.8 2.6-1.2-2.6-5.7h5.5z" fill="currentColor" stroke="white" strokeWidth="1.3" />
+            </svg>
+            <span className="ml-3 block w-max rounded px-1.5 py-0.5 text-[11px] font-medium text-white" style={{ backgroundColor: color }}>Pemilik</span>
+          </div>
+        );
+      })}
       <ConnectHint className="absolute top-3 right-3 left-3 z-20 max-w-md" />
       {/* Impact source picker */}
       {mode === "impact" && (

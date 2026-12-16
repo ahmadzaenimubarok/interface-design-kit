@@ -20,6 +20,24 @@ foreach ([array_replace($input, ['features'=>[['ref'=>'sync','page'=>'outside','
 }
 echo "MCP proposal: approval materialization, no synthetic tests, invalid/duplicate input rejected\n";
 
+$tested=$next;
+$tested['activeRunId']='RUN-12';
+$tested['features'][]=['id'=>'F-003','name'=>'Riwayat','pageId'=>'P-001'];
+$tested['results']=[
+    ['runId'=>'RUN-12','featureId'=>'F-001','status'=>'Lulus','note'=>'Catatan lama'],
+    ['runId'=>'RUN-12','featureId'=>'F-001','status'=>'Gagal','note'=>'Slot tidak tersedia'],
+    ['runId'=>'RUN-12','featureId'=>'F-002','status'=>'Lulus','note'=>'   '],
+    ['runId'=>'RUN-11','featureId'=>'F-001','status'=>'Lulus','note'=>'Putaran berbeda'],
+    ['runId'=>'RUN-11','featureId'=>'F-003','status'=>'Gagal','note'=>'Jangan dibawa ke putaran aktif'],
+];
+$map=mcp_visible_map($tested);
+same('RUN-12',$map['activeRunId'] ?? null);
+same(['Gagal','Lulus','Belum diuji'],array_column($map['features'],'status'));
+same(['Slot tidak tersedia',null,null],array_column($map['features'],'reason'));
+same(null,mcp_visible_map($state)['activeRunId']);
+same('Belum diuji',mcp_visible_map($state)['features'][0]['status']);
+echo "MCP feature status: active run, latest entry, optional reason, untested fallback\n";
+
 $archived=$next;
 $archived['features'][0]['archived']=true;
 $archived['deps'][0]['active']=false;

@@ -1,6 +1,6 @@
 # Peta Testing
 
-Peta Testing membantu QA memetakan fitur per halaman, mencatat hasil pengujian, dan melihat fitur mana yang perlu diuji ulang saat sesuatu gagal. Setiap proyek memiliki peta, run, dan riwayatnya sendiri.
+Peta Testing membantu QA memetakan fitur per halaman, mencatat hasil pengujian, dan melihat fitur mana yang perlu diuji ulang saat sesuatu gagal. Setiap proyek memiliki peta, run, dan riwayatnya sendiri. Beberapa tab yang memakai login pemilik dapat bekerja pada proyek yang sama; lihat [Kolaborasi](docs/KOLABORASI.md).
 
 [Buka Peta Testing](https://feature.ahmadzaenimubarok.my.id/) · Akses aplikasi memerlukan login pemilik.
 
@@ -35,9 +35,9 @@ npm run build
 
 - `server/projects.sql` dan `server/mcp.sql` menyiapkan katalog proyek dan antrean draft. PHP-FPM berjalan dengan akun layanan khusus; MariaDB memakai autentikasi Unix socket. Untuk data contoh, `bun scripts/export-demo.ts | sudo mariadb` menyisipkan **Dummy · Skor Turnamen** tanpa menimpa data yang sudah ada.
 - Nginx hanya menyajikan `dist/` sebagai web root. Endpoint PHP yang diperlukan dirutekan secara eksplisit; jangan memublikasikan `server/` atau `docs/`. Lihat contoh [konfigurasi Nginx](server/feature.nginx.conf) dan [pool PHP-FPM](server/peta-testing.fpm.conf).
-- Setiap proyek menyimpan snapshot JSON berversi. Simpan data memakai pemeriksaan versi dan menolak penulisan usang (`409`). Jika peta sudah berubah sejak draft dibuat, agent harus membaca versi terbaru dan mengirim draft baru. Membuka pencarian, memilih kartu, atau membatalkan aksi tidak menaikkan versi.
+- Setiap proyek menyimpan snapshot JSON berversi. Simpan data memakai pemeriksaan versi dan menolak penulisan usang (`409`). Jika struktur peta berubah sejak draft dibuat, agent harus membaca versi terbaru dan mengirim draft baru. Perubahan hasil uji dan run saja tidak membatalkan draft. Membuka pencarian, memilih kartu, atau membatalkan aksi tidak menaikkan versi.
 - Sesi pemilik berlaku untuk website, API proyek, dan review draft. **Ganti password** tidak merotasi token MCP. Kredensial dan sesi disimpan di luar web root; jangan masukkan token atau password ke repo.
-- MCP hanya mengekspos daftar proyek, baca peta, dan kirim draft. Simak [panduan MCP](server/MCP.md) untuk autentikasi, alur review, serta prosedur deploy dan verifikasi.
+- MCP hanya mengekspos daftar proyek, baca peta beserta status dan catatan hasil uji putaran aktif, serta kirim draft. Simak [panduan MCP](server/MCP.md) untuk autentikasi, alur review, serta prosedur deploy dan verifikasi.
 
 ### Uji browser terisolasi
 

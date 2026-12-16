@@ -36,6 +36,7 @@ export function TopBar({
   projectId,
   busy,
   status,
+  peerCount,
   onProject,
   onNew,
 }: {
@@ -43,6 +44,7 @@ export function TopBar({
   projectId: number;
   busy: boolean;
   status: SaveStatus;
+  peerCount: number;
   onProject: (id: number) => void;
   onNew: () => void;
 }) {
@@ -169,6 +171,7 @@ export function TopBar({
             : status === "saving"
               ? "Menyimpan…"
               : "Belum tersimpan"}
+          {peerCount > 0 && <span data-peta-presence className="shrink-0 border-l border-border pl-1.5">{peerCount} tab lain aktif</span>}
         </span>
         <div className="col-span-2 row-start-1 justify-self-center md:col-span-1 md:col-start-2">
           <FeatureSearch busy={busy} />

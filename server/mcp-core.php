@@ -7,6 +7,9 @@ function mcp_db(): PDO {
 function mcp_json(mixed $data): string {
     return json_encode($data, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 }
+function mcp_graph_base_is_current(array $project, int $base): bool {
+    return $base >= (int)($project['graph_version'] ?? $project['version']) && $base <= (int)$project['version'];
+}
 function mcp_text(array $input, string $key, int $max, bool $optional = false): string {
     $v = $input[$key] ?? ($optional ? '' : null);
     if (!is_string($v) || mb_strlen($v) > $max || (!$optional && trim($v) === '')) throw new DomainException("Kolom $key tidak valid.");
@@ -43,10 +46,26 @@ function mcp_proposal(array $input): array {
     return $draft;
 }
 function mcp_visible_map(array $state): array {
+    $activeRunId = $state['activeRunId'] ?? null;
+    $latest = [];
+    // Match the UI: the last recorded result for this feature in the active run wins.
+    if ($activeRunId !== null) foreach ($state['results'] ?? [] as $result) {
+        if (($result['runId'] ?? null) === $activeRunId && is_string($result['featureId'] ?? null)) {
+            $latest[$result['featureId']] = $result;
+        }
+    }
     $archived = [];
-    foreach ($state['features'] as $f) if (($f['archived'] ?? false) === true) $archived[$f['id']] = true;
-    return ['pages'=>$state['pages'],
-        'features'=>array_values(array_filter($state['features'], fn($f) => !isset($archived[$f['id']]))),
+    $features = [];
+    foreach ($state['features'] as $f) {
+        if (($f['archived'] ?? false) === true) { $archived[$f['id']] = true; continue; }
+        $result = $latest[$f['id']] ?? [];
+        $note = $result['note'] ?? null;
+        $f['status'] = $result['status'] ?? 'Belum diuji';
+        $f['reason'] = is_string($note) && trim($note) !== '' ? $note : null;
+        $features[] = $f;
+    }
+    return ['activeRunId'=>$activeRunId, 'pages'=>$state['pages'],
+        'features'=>$features,
         'dependencies'=>array_values(array_filter($state['deps'], fn($d) => !isset($archived[$d['sourceId']]) && !isset($archived[$d['targetId']]))),
     ];
 }

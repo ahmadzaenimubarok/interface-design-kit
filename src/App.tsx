@@ -7,11 +7,13 @@ import { RegressionList } from "@/components/peta/RegressionList";
 import { TopBar } from "@/components/peta/TopBar";
 import { ConnectDialog } from "@/components/peta/Dialogs";
 import { PetaContext, type Mode, type PetaCtx, type Selection } from "@/components/peta/context";
-import { traverse } from "@/lib/peta/impact";
+import { latestResult, traverse } from "@/lib/peta/impact";
 import { changeMode, useMode } from "@/lib/peta/mode-navigation";
 import { activeMap, nowLabel } from "@/lib/peta/store";
 import type { Project, ProjectData } from "@/lib/peta/projects-api";
 import { useSavedProject } from "@/lib/peta/use-saved-project";
+
+import { usePresence } from "@/lib/peta/use-presence";
 
 export function App({
   project,
@@ -29,7 +31,8 @@ export function App({
   supplement: ReactNode;
 }) {
   const mode: Mode = useMode();
-  const { state: snapshot, status, dispatch, flush } = useSavedProject(project);
+  const { state: snapshot, status, dispatch, flush, pull, conflictData, discardLocal } = useSavedProject(project);
+  const presence = usePresence(project.project.id, pull);
   const state = useMemo(() => activeMap(snapshot), [snapshot]);
   const [selection, setSelection] = useState<Selection>(null);
   const [focusRequest, setFocusRequest] = useState<PetaCtx["focusRequest"]>(null);
@@ -146,6 +149,7 @@ export function App({
           projectId={project.project.id}
           busy={busy}
           status={status}
+          peerCount={presence.connected ? presence.peers.length : 0}
           onProject={onProject}
           onNew={onNew}
         />
@@ -168,23 +172,26 @@ export function App({
           </p>
         )}
         {status === "conflict" && (
-          <p
-            role="alert"
-            className="border-b border-border bg-fail-soft px-4 py-2 text-sm text-fail"
-          >
-            Versi di server berubah. Perubahan di tab ini belum tersimpan. Salin catatan yang perlu
-            disalin sebelum memuat ulang.
-          </p>
+          <div role="alert" className="max-h-48 overflow-auto border-b border-border bg-fail-soft px-4 py-2 text-sm text-fail">
+            Ada perubahan dari tab lain. Perubahanmu belum tersimpan.
+            {conflictData?.notes.map(({ runId, action, optimisticId }) => {
+              const current = latestResult(conflictData.remote.state.results, action.featureId, runId);
+              return <p key={optimisticId} className="whitespace-pre-wrap break-words">{action.featureId}: catatanmu — {action.status}{action.note && ` · ${action.note}`}. Tersimpan — {current?.status ?? "Belum diuji"}{current?.note && ` · ${current.note}`}.</p>;
+            })}
+            <button type="button" onClick={discardLocal} className="min-h-11 font-semibold underline">
+              Buang perubahan lokal dan buka versi tersimpan
+            </button>
+          </div>
         )}
         {/* Desktop: canvas with the inspector at the side */}
-        <div inert={busy} className="hidden min-h-0 flex-1 md:flex">
+        <div inert={busy || status === "conflict"} className="hidden min-h-0 flex-1 md:flex">
           <main className="min-w-0 flex-1">
             {mode === "regression" ? (
               <div className="h-full overflow-y-auto">
                 <RegressionList />
               </div>
             ) : (
-              <GraphCanvas />
+              <GraphCanvas peers={presence.peers} setCursor={presence.setCursor} />
             )}
           </main>
           <aside
@@ -195,7 +202,7 @@ export function App({
           </aside>
         </div>
         {/* Phone: focused view with details below */}
-        <main inert={busy} className="min-h-0 flex-1 md:hidden">
+        <main inert={busy || status === "conflict"} className="min-h-0 flex-1 md:hidden">
           <MobileView />
         </main>
       </div>

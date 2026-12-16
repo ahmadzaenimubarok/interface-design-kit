@@ -6,7 +6,7 @@ Pilih fitur sumber di peta (desktop) atau di tampilan fokus (ponsel), tekan **+*
 
 Pemilihan kartu, membuka popup, mengganti target dan membatalkan hanya memakai state tampilan. Hanya **Simpan relasi** mengirim aksi `addDep` melalui reducer dan `PUT /api/projects/:id` yang sudah ada. Simpan yang berhasil menaikkan versi proyek satu kali; deployment aset frontend sendiri tidak menyentuh versi, data proyek, antrean, kredensial, atau server MCP.
 
-Review MCP tetap memakai versi draft (`base_version`) dan versi peta saat ini. Jika versi peta berubah setelah draft dibuat, approval ditolak, bukan digabung atau ditimpa otomatis. Minta agent membaca versi terbaru lewat `get_project_map` dan mengirim draft baru, lalu tinjau ulang. Jika tidak ada simpan, draft yang valid sebelumnya tetap bisa disetujui.
+Review MCP tetap memakai versi draft (`base_version`) dan versi peta saat ini. Jika struktur peta berubah setelah draft dibuat, approval ditolak, bukan digabung atau ditimpa otomatis. Simpan hasil uji saja tidak membatalkan draft. Minta agent membaca versi terbaru lewat `get_project_map` dan mengirim draft baru, lalu tinjau ulang. Jika tidak ada simpan, draft yang valid sebelumnya tetap bisa disetujui.
 
 ## Regresi
 

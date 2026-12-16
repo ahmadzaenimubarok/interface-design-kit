@@ -50,7 +50,7 @@ $feature=$obj(['ref'=>$str(64),'page'=>$str(64),'name'=>$str(100),'evidence'=>$s
 $dep=$obj(['source'=>$str(64),'target'=>$str(64),'type'=>['type'=>'string','enum'=>['DATA','STATE','CALCULATION','WORKFLOW','PERMISSION','EVENT','VALIDATION']], 'trigger'=>$str(240),'condition'=>$str(240),'expected'=>$str(400),'evidence'=>$str(400)],['source','target','type','expected','evidence']);
 $tools=[
     ['name'=>'list_projects','description'=>'List Peta Testing projects allowed by this MCP credential.','inputSchema'=>$obj([]),'annotations'=>['readOnlyHint'=>true,'openWorldHint'=>false]],
-    ['name'=>'get_project_map','description'=>'Read features, pages, dependencies and the current version. Does not run tests.','inputSchema'=>$obj(['project_id'=>$pid],['project_id']),'annotations'=>['readOnlyHint'=>true,'openWorldHint'=>false]],
+    ['name'=>'get_project_map','description'=>'Read the project map, version, activeRunId, and each feature’s latest test status and optional reason in that active run. No result means Belum diuji; no note means reason is null. Does not run or change tests.','inputSchema'=>$obj(['project_id'=>$pid],['project_id']),'annotations'=>['readOnlyHint'=>true,'openWorldHint'=>false]],
     ['name'=>'submit_screening_draft','description'=>'Submit additive feature mapping for owner approval, without changing the project. Use existing IDs or use distinct refs such as page_scores or feature_sync for new entries. Provide source evidence for every row. Do not submit links alone, test statuses, or secrets.','inputSchema'=>$obj(['project_id'=>$pid,'base_version'=>$pid,'summary'=>$str(240),'pages'=>$arr($page),'features'=>$arr($feature),'dependencies'=>$arr($dep)],['project_id','base_version','summary']),'annotations'=>['readOnlyHint'=>false,'destructiveHint'=>false,'idempotentHint'=>true,'openWorldHint'=>false]],
 ];
 if ($method==='initialize') {
@@ -74,7 +74,7 @@ try {
     }
     $project=$args['project_id'] ?? null;
     if (!is_int($project) || $project<1 || (!$allProjects && !in_array($project,$scope,true))) throw new DomainException('Proyek tidak tersedia untuk token ini.');
-    $stmt=$db->prepare('SELECT id,name,description,version,snapshot FROM projects WHERE id=?'); $stmt->execute([$project]); $row=$stmt->fetch(PDO::FETCH_ASSOC);
+    $stmt=$db->prepare('SELECT id,name,description,version,graph_version,snapshot FROM projects WHERE id=?'); $stmt->execute([$project]); $row=$stmt->fetch(PDO::FETCH_ASSOC);
     if (!$row) throw new DomainException('Proyek tidak tersedia untuk token ini.');
     $state=json_decode($row['snapshot'],true,48,JSON_THROW_ON_ERROR);
     if ($name==='get_project_map') tool_result($id,['project_id'=>$project,'name'=>$row['name'],'version'=>(int)$row['version']]+mcp_visible_map($state));
@@ -85,7 +85,7 @@ try {
     $lookup=$db->prepare('SELECT id,status FROM mcp_drafts WHERE project_id=? AND fingerprint=?');
     $lookup->execute([$project,$digest]); $existing=$lookup->fetch(PDO::FETCH_ASSOC);
     if (!$existing) {
-        if ($base!==(int)$row['version']) throw new DomainException('Peta sudah berubah. Baca ulang sebelum mengirim draft.');
+        if (!mcp_graph_base_is_current($row,$base)) throw new DomainException('Peta sudah berubah. Baca ulang sebelum mengirim draft.');
         mcp_apply_proposal($state,$proposal); // Validation only; this credential cannot approve.
         $limit=$db->prepare("SELECT COUNT(*) FROM mcp_drafts WHERE project_id=? AND created_at > NOW() - INTERVAL 1 HOUR"); $limit->execute([$project]);
         if ((int)$limit->fetchColumn()>=20) throw new DomainException('Batas draft per jam tercapai.');

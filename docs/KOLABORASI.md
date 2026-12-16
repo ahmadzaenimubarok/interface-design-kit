@@ -1,0 +1,14 @@
+# Kolaborasi di Peta Testing
+
+- Buka proyek yang sama dengan login pemilik yang sama. Setiap tab aktif memiliki ID sementara dan muncul sebagai peserta terpisah, bukan identitas tester. Status toolbar menghitung **tab lain aktif**.
+- Pada Feature map desktop, posisi pointer mouse tampil dengan label **Pemilik**. Warna berasal dari ID tab. Posisi di atas kartu/halaman ditambatkan pada elemen, sehingga tetap menunjuk ke sana ketika penerima pan atau zoom. Pada HP hanya jumlah tab yang ditampilkan.
+- Tab yang ditutup/disembunyikan atau berpindah proyek meminta penghapusan presence. Putus koneksi hilang dari tampilan dalam sekitar delapan detik. Posisi bukan bagian dari snapshot, tidak tercatat sebagai riwayat, tidak menaikkan `version`, dan tidak dibuka melalui MCP.
+- Klien aktif melakukan polling singkat; posisi biasanya menyusul dalam kurang dari satu detik. Hanya jika nomor simpan lebih baru klien mengambil snapshot proyek. Reload otomatis tidak menimpa perubahan lokal yang belum tersimpan.
+- Perubahan hasil uji optimistis per aksi: pada konflik versi, klien membaca snapshot terbaru dan mengulang aksi hasil uji yang target dan run aktifnya masih sama, lalu mencoba menyimpan dengan pemeriksaan versi. Perubahan fitur yang sama, fitur diarsipkan, run berganti, atau edit struktur yang bentrok tidak digabung otomatis. Hasil server dan catatan yang belum tersimpan ditampilkan untuk disalin; membuang perubahan lokal memerlukan tindakan pengguna. Data masih disimpan sebagai satu snapshot; perlindungan konflik tetap berlaku pada setiap tulis.
+- `graph_version` menyimpan nomor snapshot terakhir yang mengubah halaman, fitur, atau relasi. Draf MCP yang memiliki `base_version` sejak perubahan peta terakhir masih dapat dipakai, walau hasil uji atau run berubah. Perubahan peta tetap membuat draf lama tidak berlaku; tidak ada persetujuan otomatis. Pada proyek lama yang belum punya penanda ini, versi saat ini menjadi batas konservatif sampai simpan berikutnya.
+
+## Deploy dan verifikasi
+
+1. Tambahkan kolom dengan `ALTER TABLE peta_testing.projects ADD COLUMN IF NOT EXISTS graph_version INT UNSIGNED NULL DEFAULT NULL AFTER version` sebelum memasang PHP baru. Tidak perlu mengubah snapshot, menambah akun, atau membuka rute Nginx baru.
+2. Siapkan `/var/lib/peta-testing-sessions/presence` milik `peta_testing_app:peta_testing_app` dengan mode `0700`, kemudian pasang `collaboration.php` sebelum `projects.php`, dan `mcp-core.php` sebelum `mcp.php`/`mcp-review.php`. File presence terkunci per proyek, hanya menyimpan keadaan terkini, dan disaring menurut TTL; jangan memublikasikan direktori ini.
+3. Setelah PHP siap, pasang build SPA. `php scripts/collaboration.test.php`, `npm test`, dan `scripts/connect-flow-integration.py` menguji dua tab login sama pada fixture terisolasi, konflik yang sengaja dipicu, isolasi proyek, dan draf yang tetap berlaku setelah pencatatan hasil.

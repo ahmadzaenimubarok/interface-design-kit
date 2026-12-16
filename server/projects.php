@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require __DIR__ . '/owner-session.php';
+require __DIR__ . '/collaboration.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -97,8 +98,21 @@ try {
         reply(201, ['project' => ['id' => (int)$db->lastInsertId(), 'name' => $name, 'description' => $desc, 'seed_key' => null], 'version' => 1, 'state' => $state]);
     }
     if (!is_string($path) || !preg_match('#^/api/projects/([1-9][0-9]{0,9})$#D', $path, $match)) reply(404, ['error' => 'Endpoint tidak ditemukan.']);
-    if ($method === 'POST') { header('Allow: GET, PUT'); reply(405, ['error' => 'Metode tidak didukung.']); }
     $id = (int)$match[1];
+    if ($method === 'POST') {
+        if (($_GET['live'] ?? null) !== '1') { header('Allow: GET, PUT'); reply(405, ['error'=>'Metode tidak didukung.']); }
+        $input=body();
+        $tab=$input['tab'] ?? null;
+        $leave=$input['leave'] ?? false;
+        if (!is_string($tab) || !preg_match('/^[a-f0-9]{32}$/D',$tab) || !is_bool($leave)) reply(422,['error'=>'Sesi kolaborasi tidak valid.']);
+        try { $cursor=peta_presence_cursor($input['cursor'] ?? null); }
+        catch (DomainException $e) { reply(422,['error'=>$e->getMessage()]); }
+        $check=$db->prepare('SELECT version FROM projects WHERE id=?');
+        $check->execute([$id]);
+        $liveVersion=$check->fetchColumn();
+        if ($liveVersion===false) reply(404,['error'=>'Proyek tidak ditemukan.']);
+        reply(200,['version'=>(int)$liveVersion,'peers'=>peta_presence_exchange($id,$tab,$cursor,$leave)]);
+    }
     $stmt = $db->prepare('SELECT id, name, description, seed_key, version, snapshot FROM projects WHERE id = ?');
     $stmt->execute([$id]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -110,8 +124,9 @@ try {
     if (!is_int($version) || $version < 1) reply(422, ['error' => 'Revisi data tidak valid.']);
     $state = validateSnapshot($input['state'] ?? null);
     $state['project'] = ['name' => $row['name'], 'description' => $row['description']];
-    $save = $db->prepare('UPDATE projects SET snapshot = ?, version = version + 1 WHERE id = ? AND version = ?');
-    $save->execute([json_encode($state, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), $id, $version]);
+    $changedGraph=peta_graph_changed(json_decode($row['snapshot'],true,48,JSON_THROW_ON_ERROR),$state);
+    $save = $db->prepare('UPDATE projects SET snapshot=?, graph_version=IF(?,version+1,COALESCE(graph_version,version)), version=version+1 WHERE id=? AND version=?');
+    $save->execute([json_encode($state, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), (int)$changedGraph, $id, $version]);
     if ($save->rowCount() !== 1) reply(409, ['error' => 'Proyek berubah di tab lain. Muat ulang untuk membuka versi terbaru.']);
     reply(200, ['version' => $version + 1]);
 } catch (Throwable $error) {

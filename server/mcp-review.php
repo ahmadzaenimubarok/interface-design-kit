@@ -23,7 +23,7 @@ $drafts=[];
 try {
     $db=mcp_db();
     if ($projectId) {
-        $load=$db->prepare('SELECT id,name,version FROM projects WHERE id=?');
+        $load=$db->prepare('SELECT id,name,version,graph_version FROM projects WHERE id=?');
         $load->execute([$projectId]);
         $project=$load->fetch(PDO::FETCH_ASSOC);
     } else {
@@ -45,10 +45,10 @@ try {
         $load=$db->prepare('SELECT id,project_id,base_version,proposal,status FROM mcp_drafts WHERE id=? AND project_id=? FOR UPDATE'); $load->execute([$id,$projectId]); $draft=$load->fetch(PDO::FETCH_ASSOC);
         if (!$draft || $draft['status']!=='pending') throw new DomainException('Draft sudah diproses atau tidak ditemukan.');
         if ($action==='approve') {
-            $load=$db->prepare('SELECT version,snapshot FROM projects WHERE id=? FOR UPDATE'); $load->execute([$projectId]); $current=$load->fetch(PDO::FETCH_ASSOC);
-            if (!$current || (int)$current['version']!==(int)$draft['base_version']) throw new DomainException('Peta sudah berubah. Tolak draft ini dan minta agent membaca ulang proyek.');
+            $load=$db->prepare('SELECT version,graph_version,snapshot FROM projects WHERE id=? FOR UPDATE'); $load->execute([$projectId]); $current=$load->fetch(PDO::FETCH_ASSOC);
+            if (!$current || !mcp_graph_base_is_current($current,(int)$draft['base_version'])) throw new DomainException('Peta sudah berubah. Tolak draft ini dan minta agent membaca ulang proyek.');
             $next=mcp_apply_proposal(json_decode($current['snapshot'],true,48,JSON_THROW_ON_ERROR),json_decode($draft['proposal'],true,32,JSON_THROW_ON_ERROR));
-            $db->prepare('UPDATE projects SET version=version+1,snapshot=? WHERE id=?')->execute([mcp_json($next),$draft['project_id']]);
+            $db->prepare('UPDATE projects SET graph_version=version+1,version=version+1,snapshot=? WHERE id=?')->execute([mcp_json($next),$draft['project_id']]);
         }
         $status=$action==='approve'?'applied':'rejected';
         $db->prepare('UPDATE mcp_drafts SET status=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?')->execute([$status,$id]);
@@ -77,7 +77,7 @@ $flash=$_SESSION['flash'] ?? ''; unset($_SESSION['flash']); session_write_close(
 <ul class="project-list"><?php foreach ($projects as $item): ?><li><a href="/mcp/review?project_id=<?=$escape($item['id'])?>"><?=$escape($item['name'])?> · #<?=$escape($item['id'])?></a></li><?php endforeach; ?></ul>
 <?php elseif ($project && !$drafts): ?><p>Belum ada usulan untuk proyek ini.</p><?php endif; ?>
 <?php if ($drafts): ?><div class="drafts"><?php endif; ?>
-<?php foreach ($drafts as $row): $d=json_decode($row['proposal'],true,32,JSON_THROW_ON_ERROR); $stale=(int)$project['version']!==(int)$row['base_version']; ?>
+<?php foreach ($drafts as $row): $d=json_decode($row['proposal'],true,32,JSON_THROW_ON_ERROR); $stale=!mcp_graph_base_is_current($project,(int)$row['base_version']); ?>
 <details id="draft-<?=$escape($row['id'])?>"<?php if ((int)$row['id']===$targetDraft): ?> open<?php endif; ?>><summary><strong><?=$escape($d['summary'])?></strong><small class="draft-status">#<?=$escape($row['id'])?> · <?=$escape(match($row['status']){'applied'=>'Disetujui','rejected'=>'Ditolak',default=>'Menunggu tinjauan'})?></small></summary><div class="draft-body">
 <?php if ($d['pages']): ?><h3>Halaman</h3><ul><?php foreach ($d['pages'] as $p): ?><li><strong><?=$escape($p['name'])?></strong> (<?=$escape($p['ref'])?>) · <?=$escape($p['route'])?><br><small>Bukti: <?=$escape($p['evidence'])?></small></li><?php endforeach; ?></ul><?php endif; ?>
 <?php if ($d['features']): ?><h3>Fitur</h3><ul><?php foreach ($d['features'] as $f): ?><li><strong><?=$escape($f['name'])?></strong> (<?=$escape($f['ref'])?>) · halaman <?=$escape($f['page'])?><br><small>Bukti: <?=$escape($f['evidence'])?></small></li><?php endforeach; ?></ul><?php endif; ?>

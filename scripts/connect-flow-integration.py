@@ -1,7 +1,7 @@
 import base64, contextlib, hashlib, http.client, json, os, re, secrets, socket, subprocess as sp, sys, tempfile, time
 from pathlib import Path
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from websockets.sync.client import connect
 
 src=Path(sys.argv[1]).resolve(); dist=Path(sys.argv[2]).resolve()
@@ -24,7 +24,7 @@ def wait(fn,seconds=12):
     raise AssertionError('Timed out')
 
 def fixture(d,stack):
-    sessions=d/'sessions'; sessions.mkdir(); php=d/'php'; php.mkdir()
+    sessions=d/'sessions'; sessions.mkdir(); (sessions/'presence').mkdir(); php=d/'php'; php.mkdir()
     suffix=secrets.token_hex(6); db='peta_connect_qa_'+suffix; dbuser='qa_connect_'+suffix; dbpass=secrets.token_hex(18)
     cli=['sudo','-n','mariadb','--batch']
     def sql_exec(data): sp.run(cli,input=data,text=True,check=True)
@@ -212,6 +212,55 @@ def verification(browser,client,id,width):
     assert client.get(id)==before_search and len(browser.puts)==writes and not browser.errors
     print(f'{width}px: Ctrl+F uses the toolbar animation; click, Escape, focus, archive filtering and no writes verified.',flush=True)
 
+def verify_collaboration(a,b,client,id,other_id):
+    base=f'http://127.0.0.1:{client.port}'
+    for tab in (a,b):
+        tab.c('Page.enable'); tab.c('Runtime.enable'); tab.c('Network.enable')
+        tab.c('Emulation.setDeviceMetricsOverride',width=1440,height=850,deviceScaleFactor=1,mobile=False)
+        tab.c('Page.addScriptToEvaluateOnNewDocument',source='Object.defineProperty(document,"hidden",{get:()=>false})')
+        tab.c('Network.setCookie',name='peta_owner',value=client.cookie.split('=',1)[1],url=base,httpOnly=True)
+        tab.navigate(base,id)
+    before=client.get(id); draft=client.draft(id,before['version'],'Draf tidak basi setelah hasil tes')
+    for tab in (a,b): tab.expect('document.querySelector("[data-peta-presence]")?.innerText.includes("1 tab lain")')
+    def move(tab,feature):
+        x,y=tab.js(f'(()=>{{const r=document.getElementById("peta-graph-node-{feature}").getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}})()')
+        tab.c('Input.dispatchMouseEvent',type='mouseMoved',x=x,y=y)
+    move(a,'F-001'); move(b,'F-002')
+    for tab in (a,b): tab.expect('document.querySelectorAll("[data-peta-cursor]").length===1 && document.querySelector("[data-peta-cursor]").innerText==="Pemilik"')
+    assert a.js('document.querySelector("[data-peta-cursor]").dataset.petaCursor')!=b.js('document.querySelector("[data-peta-cursor]").dataset.petaCursor')
+    assert client.get(id)==before
+    if os.environ.get('PETA_QA_SCREENSHOTS'):
+        (Path(os.environ['PETA_QA_SCREENSHOTS'])/'peta-collaboration.png').write_bytes(base64.b64decode(a.c('Page.captureScreenshot',format='png')['data']))
+    # Force the second tab to use the same original version, then verify its 409 retries on a fresh base.
+    for tab in (a,b): tab.c('Network.setBlockedURLs',urls=['*?live=1'])
+    a.card('F-001'); b.card('F-003')
+    count=len(b.puts)
+    a.click('aside button','Lulus')
+    wait(lambda:client.get(id)['version']==before['version']+1)
+    b.click('aside button','Terblokir')
+    wait(lambda:client.get(id)['version']==before['version']+2)
+    b.expect('document.querySelector("select[aria-label=Proyek]:enabled")!==null')
+    assert len(b.puts)==count+2,b.puts[count:]
+    stored=client.get(id)['state']; assert [(r['featureId'],r['status']) for r in stored['results'][-2:]]==[('F-001','Lulus'),('F-003','Terblokir')]
+    for tab in (a,b): tab.c('Network.setBlockedURLs',urls=[])
+    a.expect('document.getElementById("peta-graph-node-F-003").getAttribute("aria-label").includes("Terblokir")')
+    b.expect('document.getElementById("peta-graph-node-F-001").getAttribute("aria-label").includes("Lulus")')
+    client.approve(id,draft)
+    for tab in (a,b): tab.expect('document.body.innerText.includes("Draf tidak basi setelah hasil tes")')
+    baseline=client.get(id)['version']
+    for tab in (a,b): tab.c('Network.setBlockedURLs',urls=['*?live=1']); tab.card('F-001')
+    a.click('aside button','Terblokir');wait(lambda:client.get(id)['version']==baseline+1)
+    b.click('aside button','Gagal'); b.click('textarea[aria-label="Catatan Gagal"]'); b.c('Input.insertText',text='Catatan lokal jangan hilang'); b.click('aside button','Catat Gagal')
+    b.expect('document.querySelector("[role=alert]")?.innerText.includes("Catatan lokal jangan hilang") && document.querySelector("[role=alert]")?.innerText.includes("Tersimpan — Terblokir")')
+    assert client.get(id)['version']==baseline+1
+    b.click('[role=alert] button','Buang perubahan lokal dan buka versi tersimpan')
+    for tab in (a,b): tab.c('Network.setBlockedURLs',urls=[])
+    a.expect('!!document.querySelector("[data-peta-presence]")'); b.navigate(base,other_id)
+    a.expect('!document.querySelector("[data-peta-presence]") && !document.querySelector("[data-peta-cursor]")')
+    b.expect('!document.querySelector("[data-peta-presence]") && !document.querySelector("[data-peta-cursor]")')
+    assert not a.errors and not b.errors
+    print('Two Chromium tabs with the same owner login: independent cursors, project isolation, automatic refresh, safe concurrent results, same-feature note retained, result-only changes preserve MCP draft.',flush=True)
+
 with tempfile.TemporaryDirectory(dir=tmp,prefix='peta-connect-isolated-') as td,contextlib.ExitStack() as stack:
     d=Path(td);port, log=fixture(d,stack); client=Client(port);client.login()
     for width in (1440,390):
@@ -221,6 +270,12 @@ with tempfile.TemporaryDirectory(dir=tmp,prefix='peta-connect-isolated-') as td,
             active=profile/'DevToolsActivePort';wait(active.exists); cp=active.read_text().splitlines()[0]
             tab=json.load(urlopen(f'http://127.0.0.1:{cp}/json/list',timeout=5))[0]
             with connect(tab['webSocketDebuggerUrl'],max_size=4*1024**2) as ws: verification(Browser(ws,width),client,id,width)
+            if width==1440:
+                first=client.create('Collaboration A'); second=client.create('Collaboration B')
+                client.http(f'/api/projects/{first}?live=1','POST',dict(tab='a'*32,cursor=None),auth=False,status=401)
+                tab2=json.load(urlopen(Request(f'http://127.0.0.1:{cp}/json/new?about:blank',method='PUT'),timeout=5))
+                with connect(tab['webSocketDebuggerUrl'],max_size=4*1024**2) as ws1, connect(tab2['webSocketDebuggerUrl'],max_size=4*1024**2) as ws2:
+                    verify_collaboration(Browser(ws1,1440),Browser(ws2,1440),client,first,second)
         except Exception:
             log.seek(0);print(log.read()[-2200:],file=sys.stderr);raise
         finally: stop(proc)
