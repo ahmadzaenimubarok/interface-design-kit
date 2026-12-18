@@ -65,6 +65,7 @@ it("opens Cari Jalur, shows both real routes without saving, and resets an unrea
   fireEvent.keyDown(start, { key: "Enter" });
   fireEvent.focus(end());
   expect(dialog.queryByRole("option", { name: /Tambah stok/ })).not.toBeInTheDocument();
+  expect(dialog.getByRole("checkbox", { name: "Sertakan dependensi" })).toBeChecked();
   fireEvent.click(dialog.getByRole("option", { name: /Buka kalender/ }));
   expect(dialog.getByText("4 fitur · 4 sambungan")).toBeVisible();
   const canvas = document.querySelector('[data-peta-canvas="desktop"]')!;
@@ -74,6 +75,8 @@ it("opens Cari Jalur, shows both real routes without saving, and resets an unrea
   expect(canvas.querySelector('[data-flow-node="F-3"]')).toBeInTheDocument();
   fireEvent.change(start, { target: { value: "pilih produk" } });
   fireEvent.keyDown(start, { key: "Enter" });
+  expect(end()).toBeEnabled();
+  fireEvent.click(dialog.getByRole("checkbox", { name: "Sertakan dependensi" }));
   expect(end()).toBeDisabled();
   expect(end()).toHaveValue("");
   fireEvent.click(dialog.getByRole("checkbox", { name: "Sertakan dependensi" }));

@@ -181,7 +181,7 @@ export function FlowPanel({
   const { state } = usePeta();
   const [from, setFrom] = useState<string>();
   const [to, setTo] = useState<string>();
-  const [include, setInclude] = useState(false);
+  const [include, setInclude] = useState(true);
   const graph = useMemo(
     () => buildFlowGraph(state.features, state.deps, include),
     [state.features, state.deps, include],
