@@ -238,6 +238,37 @@
 .peta-search-results { max-height: min(20rem, 43dvh); scrollbar-color: var(--border) var(--background); }
 .peta-search-dialog input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; }
 @keyframes peta-search-dim { from { background-color: transparent; } }
+
+.peta-flow-board {
+  background-color: var(--canvas);
+  background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+.peta-flow-diagram {
+  --flow-vertical: 0;
+  position: relative;
+  min-width: max(100%, calc(var(--flow-cols) * 8.75rem - 1rem));
+  padding: 1.6rem .25rem .8rem;
+}
+
+.peta-flow-cards {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--flow-cols), minmax(0, 1fr));
+  gap: 1.75rem;
+}
+
+@media (max-width: 767px) {
+  .peta-flow-diagram {
+    --flow-vertical: 1;
+    min-width: 0;
+    padding: .8rem .25rem .8rem 1.3rem;
+  }
+  .peta-flow-cards { display: flex; flex-direction: column; }
+  .peta-flow-cards > [data-branch] { margin-left: 32%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .peta-search-dialog[open]::backdrop { animation: none; }
 }

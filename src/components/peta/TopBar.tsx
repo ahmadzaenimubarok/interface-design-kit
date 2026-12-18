@@ -7,6 +7,7 @@ import { regressionQueue } from "@/lib/peta/impact";
 import { usePeta, type Mode } from "./context";
 import { PageDialog, RunDialog } from "./Dialogs";
 import { FeatureSearch } from "./FeatureSearch";
+import { FlowSearch } from "./FlowSearch";
 
 export function Logo({ className }: { className?: string }) {
   return (
@@ -173,8 +174,9 @@ export function TopBar({
               : "Belum tersimpan"}
           {peerCount > 0 && <span data-peta-presence className="shrink-0 border-l border-border pl-1.5">{peerCount} tab lain aktif</span>}
         </span>
-        <div className="col-span-2 row-start-1 justify-self-center md:col-span-1 md:col-start-2">
+        <div className="col-span-2 row-start-1 flex items-center gap-2 justify-self-center md:col-span-1 md:col-start-2">
           <FeatureSearch busy={busy} />
+          <FlowSearch key={projectId} busy={busy || status === "conflict"} />
         </div>
         <div className="row-start-2 flex min-w-0 items-center justify-end gap-1.5 md:col-start-3 md:row-start-1">
           <a
