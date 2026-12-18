@@ -1,0 +1,21 @@
+<?php
+// Only loaded by the isolated PHP router; never deploy scripts/.
+function peta_fixture_dns(string $host): array { return ['1.1.1.1']; }
+function peta_fixture_call(array $settings, array $target, string $stage, array $payload): array {
+    file_put_contents('__FIXTURE_AI_DIR__/calls.jsonl',json_encode([$stage,$payload], JSON_THROW_ON_ERROR)."\n", FILE_APPEND | LOCK_EX);
+    if ($stage === 'test') return ['ok'=>true];
+    if (str_contains($payload['query'], 'invalid-json')) return peta_ai_decode('invalid json', $settings['apiKey']);
+    if (str_contains($payload['query'], 'timeout-fixture')) throw new PetaAiError(504, 'timeout', 'Provider AI terlalu lama merespons. Coba lagi nanti.');
+    if ($stage === 'select') return ['seeds'=>str_contains($payload['query'], 'xyzabc') ? [] : ['F-001','F-003']];
+    $deps = array_column($payload['dependencies'], 'id');
+    return [
+        'answer'=>['text'=>'{{F-002}} diperbarui setelah {{F-001}}.', 'evidence'=>[$deps[0] ?? 'missing']],
+        'candidates'=>[
+            ['entry'=>'F-001','ids'=>['F-002','F-001','F-003','F-005'], 'title'=>'Pembaruan skor', 'confidence'=>'high', 'reason'=>'{{F-001}} paling dekat dengan pertanyaan.',
+                'narrative'=>'{{F-002}} terlihat setelah perubahan.', 'explanations'=>['F-002'=>'{{F-002}} menampilkan nilai terbaru.']],
+            ['entry'=>'F-003','ids'=>['F-003','F-001'], 'title'=>'Pencatatan hasil', 'confidence'=>'medium', 'reason'=>'{{F-003}} terkait hasil pertandingan.'],
+        ],
+        'related'=>[],
+        'suggestions'=>[['sourceId'=>'F-002','targetId'=>'F-003','reason'=>'Pertimbangkan sinkronisasi ke {{F-003}}.', 'confidence'=>'medium']],
+    ];
+}

@@ -23,7 +23,7 @@ def wait(fn,seconds=12):
         time.sleep(.06)
     raise AssertionError('Timed out')
 
-def fixture(d,stack):
+def fixture(d,stack,ai=False):
     sessions=d/'sessions'; sessions.mkdir(); (sessions/'presence').mkdir(); php=d/'php'; php.mkdir()
     suffix=secrets.token_hex(6); db='peta_connect_qa_'+suffix; dbuser='qa_connect_'+suffix; dbpass=secrets.token_hex(18)
     cli=['sudo','-n','mariadb','--batch']
@@ -31,10 +31,16 @@ def fixture(d,stack):
     sql_exec(f"CREATE DATABASE `{db}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER '{dbuser}'@'localhost' IDENTIFIED BY '{dbpass}';")
     stack.callback(sql_exec,f"DROP DATABASE `{db}`; DROP USER '{dbuser}'@'localhost';")
     sql=(src/'server/projects.sql').read_text()+(src/'server/mcp.sql').read_text()
+    if ai and (src/'server/ai.sql').exists(): sql+='\n'+(src/'server/ai.sql').read_text()
     sql_exec('\n'.join(l for l in sql.splitlines() if not l.startswith(('CREATE USER','CREATE DATABASE'))).replace('peta_testing_app',dbuser).replace('peta_testing.',db+'.'))
     (d/'owner').write_text('ahmad:'+sp.check_output(['php','-r','echo password_hash($argv[1], PASSWORD_BCRYPT);',password],text=True)+'\n')
     (d/'access').write_text(json.dumps(dict(token_sha256=hashlib.sha256(token.encode()).hexdigest(),all_projects=True)))
     changes={'dbname=peta_testing;':'dbname='+db+';',"'peta_testing_app', ''":f"'{dbuser}', '{dbpass}'",'/etc/peta-testing/mcp-access.json':str(d/'access'),'/var/lib/peta-testing-auth/owner.htpasswd':str(d/'owner'),'/var/lib/peta-testing-sessions':str(sessions)}
+    if ai:
+        (d/'ai').mkdir()
+        (d/'ai/schema').write_text(db)
+        (d/'ai/fake.php').write_text((src/'scripts/ai-fake-provider.php').read_text().replace('__FIXTURE_AI_DIR__',str(d/'ai')))
+        changes.update({'/var/lib/peta-testing-ai':str(d/'ai'), "'peta_ai_dns'":"'peta_fixture_dns'", "'peta_ai_call'":"'peta_fixture_call'"})
     for f in (src/'server').glob('*.php'):
         text=f.read_text()
         for key,value in changes.items(): text=text.replace(key,value)
@@ -45,10 +51,13 @@ def fixture(d,stack):
     $p=parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
     $routes=['/login'=>'login.php','/mcp'=>'mcp.php','/mcp/review'=>'mcp-review.php'];
     if (str_starts_with($p,'/api/projects')) require __DIR__.'/php/projects.php';
+    elseif (%s && str_starts_with($p,'/api/ai/') && is_file(__DIR__.'/php/ai.php')) {
+        require __DIR__.'/ai/fake.php'; require __DIR__.'/php/ai.php';
+    }
     elseif (isset($routes[$p])) require __DIR__.'/php/'.$routes[$p];
     elseif ($p==='/') readfile(%s .'/index.html');
     else return false;
-    ''' % json.dumps(str(dist)))
+    ''' % (json.dumps(ai), json.dumps(str(dist))))
     port=free_port(); log=stack.enter_context((d/'php.log').open('w+'))
     phpp=sp.Popen(['php','-S',f'127.0.0.1:{port}','-t',str(dist),str(router)],stdout=log,stderr=log); stack.callback(stop,phpp)
     wait(lambda: socket.create_connection(('127.0.0.1',port),.2).close() is None)
@@ -60,13 +69,16 @@ def stop(proc):
 
 class Client:
     def __init__(self,port): self.port=port; self.cookie=''
-    def http(self,path,method='GET',data=None,form=False,auth=True,status=200):
+    def http(self,path,method='GET',data=None,form=False,auth=True,status=200,ai_header=True):
         headers={}
         if auth is True: headers['Cookie']=self.cookie
         if auth=='mcp': headers.update(Authorization='Bearer '+token,Accept='application/json, text/event-stream')
         if data is not None:
             headers['Content-Type']='application/x-www-form-urlencoded' if form else 'application/json'
             headers['X-Peta-Request']='1'; data=urlencode(data) if form else json.dumps(data)
+        elif path.startswith('/api/ai/'):
+            headers.update({'Content-Type':'application/json','X-Peta-Request':'1'})
+        if not ai_header: headers.pop('X-Peta-Request',None)
         conn=http.client.HTTPConnection('127.0.0.1',self.port,timeout=10)
         try:
             conn.request(method,path,data,headers); response=conn.getresponse(); body=response.read().decode()
@@ -184,7 +196,7 @@ def verification(browser,client,id,width):
     before_search=client.get(id); writes=len(browser.puts); browser.navigate(base,id)
     trigger='input[aria-label="Cari fitur"]'
     center='((r)=>Math.abs(r.left+r.width/2-innerWidth/2)<1)'
-    browser.expect(f'{center}(document.querySelector({json.dumps(trigger)}).closest("label").getBoundingClientRect())')
+    browser.expect(f'{center}(document.querySelector("[data-peta-search-tools]").getBoundingClientRect())')
     if width>700:
         browser.click('section[aria-label="Halaman Publik"] button[aria-expanded]')
         browser.expect('!document.getElementById("peta-graph-node-F-003")')
@@ -275,21 +287,22 @@ def verify_collaboration(a,b,client,id,other_id):
     assert not a.errors and not b.errors
     print('Two Chromium tabs with the same owner login: independent cursors, project isolation, automatic refresh, safe concurrent results, same-feature note retained, result-only changes preserve MCP draft.',flush=True)
 
-with tempfile.TemporaryDirectory(dir=tmp,prefix='peta-connect-isolated-') as td,contextlib.ExitStack() as stack:
-    d=Path(td);port, log=fixture(d,stack); client=Client(port);client.login()
-    for width in (1440,390):
-        id=client.create(f'Fixture {width}'); profile=d/f'chrome-{width}'
-        proc=sp.Popen([str(chrome),'--no-sandbox','--disable-gpu','--remote-debugging-port=0',f'--user-data-dir={profile}','about:blank'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
-        try:
-            active=profile/'DevToolsActivePort';wait(active.exists); cp=active.read_text().splitlines()[0]
-            tab=json.load(urlopen(f'http://127.0.0.1:{cp}/json/list',timeout=5))[0]
-            with connect(tab['webSocketDebuggerUrl'],max_size=4*1024**2) as ws: verification(Browser(ws,width),client,id,width)
-            if width==1440:
-                first=client.create('Collaboration A'); second=client.create('Collaboration B')
-                client.http(f'/api/projects/{first}?live=1','POST',dict(tab='a'*32,cursor=None),auth=False,status=401)
-                tab2=json.load(urlopen(Request(f'http://127.0.0.1:{cp}/json/new?about:blank',method='PUT'),timeout=5))
-                with connect(tab['webSocketDebuggerUrl'],max_size=4*1024**2) as ws1, connect(tab2['webSocketDebuggerUrl'],max_size=4*1024**2) as ws2:
-                    verify_collaboration(Browser(ws1,1440),Browser(ws2,1440),client,first,second)
-        except Exception:
-            log.seek(0);print(log.read()[-2200:],file=sys.stderr);raise
-        finally: stop(proc)
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(dir=tmp,prefix='peta-connect-isolated-') as td,contextlib.ExitStack() as stack:
+        d=Path(td);port, log=fixture(d,stack); client=Client(port);client.login()
+        for width in (1440,390):
+            id=client.create(f'Fixture {width}'); profile=d/f'chrome-{width}'
+            proc=sp.Popen([str(chrome),'--no-sandbox','--disable-gpu','--remote-debugging-port=0',f'--user-data-dir={profile}','about:blank'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+            try:
+                active=profile/'DevToolsActivePort';wait(active.exists); cp=active.read_text().splitlines()[0]
+                tab=json.load(urlopen(f'http://127.0.0.1:{cp}/json/list',timeout=5))[0]
+                with connect(tab['webSocketDebuggerUrl'],max_size=4*1024**2) as ws: verification(Browser(ws,width),client,id,width)
+                if width==1440:
+                    first=client.create('Collaboration A'); second=client.create('Collaboration B')
+                    client.http(f'/api/projects/{first}?live=1','POST',dict(tab='a'*32,cursor=None),auth=False,status=401)
+                    tab2=json.load(urlopen(Request(f'http://127.0.0.1:{cp}/json/new?about:blank',method='PUT'),timeout=5))
+                    with connect(tab['webSocketDebuggerUrl'],max_size=4*1024**2) as ws1, connect(tab2['webSocketDebuggerUrl'],max_size=4*1024**2) as ws2:
+                        verify_collaboration(Browser(ws1,1440),Browser(ws2,1440),client,first,second)
+            except Exception:
+                log.seek(0);print(log.read()[-2200:],file=sys.stderr);raise
+            finally: stop(proc)

@@ -1,4 +1,5 @@
 import { CloudCheck, Inbox, KeyRound, Plus } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Project } from "@/lib/peta/projects-api";
 import type { SaveStatus } from "@/lib/peta/use-saved-project";
 import { changeMode, modeHref } from "@/lib/peta/mode-navigation";
@@ -8,6 +9,7 @@ import { usePeta, type Mode } from "./context";
 import { PageDialog, RunDialog } from "./Dialogs";
 import { FeatureSearch } from "./FeatureSearch";
 import { FlowSearch } from "./FlowSearch";
+import { AiSettingsDialog } from "./AiSettings";
 
 export function Logo({ className }: { className?: string }) {
   return (
@@ -40,6 +42,10 @@ export function TopBar({
   peerCount,
   flowOpen,
   onToggleFlow,
+  aiActive,
+  aiDisabled,
+  aiQuestion,
+  onToggleAi,
   onProject,
   onNew,
 }: {
@@ -50,6 +56,10 @@ export function TopBar({
   peerCount: number;
   flowOpen: boolean;
   onToggleFlow: () => void;
+  aiActive: boolean;
+  aiDisabled: boolean;
+  aiQuestion: ReactNode;
+  onToggleAi: () => void;
   onProject: (id: number) => void;
   onNew: () => void;
 }) {
@@ -140,6 +150,7 @@ export function TopBar({
         </div>
 
         <div inert={busy} className="flex shrink-0 items-center gap-1.5 md:ml-auto xl:ml-0">
+          <AiSettingsDialog disabled={busy} />
           <a
             href="/account/password"
             className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-semibold whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -165,10 +176,10 @@ export function TopBar({
           </button>
         </RunDialog>
       </div>
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-border px-3 py-1.5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:px-4">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-border px-3 py-1.5 md:px-4 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <span
           role="status"
-          className="row-start-2 flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground md:row-start-1"
+          className="row-start-2 flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground lg:row-start-1"
         >
           {status === "saved" && <CloudCheck aria-hidden className="size-3.5" />}
           {status === "saved"
@@ -176,13 +187,40 @@ export function TopBar({
             : status === "saving"
               ? "Menyimpan…"
               : "Belum tersimpan"}
-          {peerCount > 0 && <span data-peta-presence className="shrink-0 border-l border-border pl-1.5">{peerCount} tab lain aktif</span>}
+          {peerCount > 0 && (
+            <span data-peta-presence className="shrink-0 border-l border-border pl-1.5">
+              {peerCount} tab lain aktif
+            </span>
+          )}
         </span>
-        <div className="col-span-2 row-start-1 flex items-center gap-2 justify-self-center md:col-span-1 md:col-start-2">
-          <FeatureSearch busy={busy} />
-          <FlowSearch busy={busy || status === "conflict"} open={flowOpen} onToggle={onToggleFlow} />
+        <div
+          data-peta-search-tools
+          className={cn(
+            "col-span-2 row-start-1 flex min-w-0 max-w-full items-center gap-2 justify-self-center lg:col-span-1 lg:col-start-2",
+            aiActive && "w-full max-w-md lg:w-auto lg:max-w-none",
+          )}
+        >
+          {aiActive ? aiQuestion : <FeatureSearch busy={busy} />}
+          {mode === "map" && (
+            <button
+              type="button"
+              aria-label="Cari fitur dengan AI"
+              title="Cari fitur dengan AI"
+              aria-pressed={aiActive}
+              onClick={onToggleAi}
+              disabled={aiDisabled}
+              className="min-h-11 min-w-11 shrink-0 rounded-lg border border-input px-2 text-xs font-bold text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-55 aria-pressed:border-primary/50 aria-pressed:bg-accent"
+            >
+              AI
+            </button>
+          )}
+          <FlowSearch
+            busy={busy || status === "conflict"}
+            open={flowOpen}
+            onToggle={onToggleFlow}
+          />
         </div>
-        <div className="row-start-2 flex min-w-0 items-center justify-end gap-1.5 md:col-start-3 md:row-start-1">
+        <div className="row-start-2 flex min-w-0 items-center justify-end gap-1.5 lg:col-start-3 lg:row-start-1">
           <a
             href={`/mcp/review?project_id=${projectId}`}
             aria-disabled={busy || undefined}

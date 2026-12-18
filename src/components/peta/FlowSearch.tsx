@@ -2,16 +2,9 @@ import { ArrowRight, GitFork, Search, X } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { indexFeatures, searchFeatures } from "@/lib/peta/feature-search";
 import { buildFlowGraph, flowBetween, flowTargets } from "@/lib/peta/flow-path";
+import type { GraphHighlight } from "@/lib/peta/graph-highlight";
 import { cn } from "@/lib/utils";
 import { usePeta } from "./context";
-
-export type FlowHighlight = {
-  from: string;
-  to: string;
-  nodes: Set<string>;
-  edges: Set<string>;
-  pages: Set<string>;
-};
 
 function Endpoint({
   label,
@@ -175,7 +168,7 @@ export function FlowPanel({
   onHighlight,
   onClose,
 }: {
-  onHighlight: (value: FlowHighlight | null) => void;
+  onHighlight: (value: GraphHighlight | null) => void;
   onClose: () => void;
 }) {
   const { state } = usePeta();
@@ -207,8 +200,12 @@ export function FlowPanel({
     onHighlight(
       result && from && selectedEnd
         ? {
-            from,
-            to: selectedEnd,
+            kind: "route",
+            key: JSON.stringify(["route", from, selectedEnd, result.edges.map((edge) => edge.id)]),
+            tags: new Map([
+              [from, "Awal"],
+              [selectedEnd, "Akhir"],
+            ]),
             nodes: new Set(result.features.map((feature) => feature.id)),
             pages: new Set(result.features.map((feature) => feature.pageId)),
             edges: new Set(result.edges.map((edge) => edge.id)),

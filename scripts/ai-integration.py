@@ -1,0 +1,221 @@
+import base64
+import contextlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import subprocess as sp
+import sys
+import tempfile
+from urllib.request import urlopen
+
+spec = importlib.util.spec_from_file_location('peta_fixture', Path(__file__).with_name('connect-flow-integration.py'))
+qa = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(qa)
+search_path = '/api/ai/search'
+settings_path = '/api/ai/settings'
+fixture_key = 'fixture-credential-for-local-only-4321'
+settings = dict(provider='cloudflare', model='@cf/fixture/model', accountId='a'*32,
+                endpoint='', apiKey=fixture_key, temperature=0.2, maxTokens=1800, language='Indonesia', dailyLimit=30)
+
+
+def project(client, title, extra=False):
+    id = client.create(title)
+    current = client.get(id)
+    state = current['state']
+    state['deps'] = [dict(id='D-1', sourceId='F-001', targetId='F-002', type='DATA',
+                          trigger='Operator menyimpan perubahan', condition='', expected='Skor publik mengikuti perubahan.',
+                          conditionKnown=False, criticality='Medium', active=True)]
+    state['pages'].append(dict(id='P-003', name='Arsip umum', route='/archive'))
+    state['features'].append(dict(id='F-004', name='Ubah pengaturan', pageId='P-003', criticality='Medium'))
+    if extra:
+        state['features'].append(dict(id='F-005', name='Impor skor', pageId='P-001', criticality='Low'))
+        state['deps'].append(dict(state['deps'][0], id='D-2', sourceId='F-005', type='EVENT', conditionKnown=True))
+    client.http(f'/api/projects/{id}', 'PUT', dict(version=current['version'], state=state))
+    return id
+
+
+def db_rows(d, table):
+    assert table in ('projects', 'mcp_drafts', 'ai_search_cache')
+    schema = (d/'ai/schema').read_text()
+    return sp.check_output(['sudo','-n','mariadb','--batch',schema,'-e',f'SELECT * FROM {table} ORDER BY 1'], text=True)
+
+
+def verify_api(d, client):
+    id = project(client, 'Fixture AI API')
+    saved = client.get(id)
+    client.draft(id, saved['version'], 'Draft tidak berubah')
+    drafts = db_rows(d,'mcp_drafts')
+    body = dict(projectId=id, query='  Kapan skor publik diperbarui?  ')
+    client.http(search_path,'POST',body,auth=False,status=401)
+    client.http(settings_path,auth=False,status=401)
+    client.http(search_path,'POST',body,ai_header=False,status=415)
+    client.http(settings_path,ai_header=False,status=415)
+    client.http(search_path,'POST',dict(body,projectId=999999),status=404)
+    assert json.loads(client.http(settings_path))['ready'] is False
+    assert json.loads(client.http(search_path,'POST',body,status=409))['code']=='not_configured'
+    config = json.loads(client.http(settings_path,'PUT',settings))
+    assert config['ready'] and config['keyMask']=='••••4321' and 'apiKey' not in config
+    assert json.loads(client.http(settings_path))==config
+    assert json.loads(client.http('/api/ai/test','POST',{}))['ok'] is True
+    consistent = db_rows(d,'projects')
+    first = json.loads(client.http(search_path,'POST',body))
+    assert first['status']=='ditemukan' and first['cacheHit'] is False
+    assert first['answer']['evidence'][0]['notes']['expected']=='Skor publik mengikuti perubahan.'
+    assert first['candidates'][0]['testStatuses']['F-002']=='Lulus'
+    assert first['candidates'][0]['levels']==[['F-001'],['F-002']]
+    assert first['candidates'][0]['related']==['F-003']
+    assert first['candidates'][0]['summary']['outcomes']==['Skor publik']
+    assert 'Hasil pertandingan' not in first['candidates'][0]['summary']['text']
+    assert 'apiKey' not in first and fixture_key not in json.dumps(first) and 'provider' not in first
+    calls = d/'ai/calls.jsonl'
+    captured = [json.loads(line) for line in calls.read_text().splitlines()]
+    assert [row[0] for row in captured]==['test','select','compose']
+    assert all(row[1]['query']==body['query'] for row in captured[1:])
+    assert all(s not in calls.read_text() for s in ['Riwayat fixture','conditionKnown','activeRunId','Lulus','impact'])
+    assert db_rows(d,'projects')==consistent and db_rows(d,'mcp_drafts')==drafts and client.get(id)==saved
+    assert all(s not in db_rows(d,'ai_search_cache') for s in ['testStatuses','Skor publik mengikuti perubahan.','regression','gaps'])
+
+    state=saved['state']
+    state['results'].append(dict(id='RES-002',runId=state['activeRunId'],featureId='F-002',status='Terblokir',note='Fixture hasil baru'))
+    state['impacts']=[dict(id='IMP-001',runId=state['activeRunId'],sourceResultId='RES-002',sourceFeatureId='F-001',targetFeatureId='F-002',status='Perlu diuji ulang',priority='High')]
+    client.http(f'/api/projects/{id}','PUT',dict(version=saved['version'],state=state))
+    consistent=db_rows(d,'projects')
+    client.http(settings_path,'PUT',dict(settings,apiKey=fixture_key+'-rotated',dailyLimit=2))
+    refreshed = json.loads(client.http(search_path,'POST',dict(body,query='kapan  skor publik diperbarui?')))
+    assert refreshed['graphVersion']==first['graphVersion'] and refreshed['cacheHit'] is True
+    assert refreshed['candidates'][0]['testStatuses']['F-002']=='Terblokir'
+    assert refreshed['candidates'][0]['regression'][0]['id']=='IMP-001'
+    assert captured==[json.loads(line) for line in calls.read_text().splitlines()]
+    assert json.loads(client.http(search_path,'POST',dict(body,bypassCache=True),status=429))['code']=='quota'
+    assert db_rows(d,'projects')==consistent and db_rows(d,'mcp_drafts')==drafts
+    client.http(settings_path,'PUT',dict(settings,apiKey='',dailyLimit=30,temperature=0.8))
+    assert not json.loads(client.http(search_path,'POST',body))['cacheHit']
+    assert not json.loads(client.http(search_path,'POST',dict(body,bypassCache=True)))['cacheHit']
+    assert json.loads(client.http(search_path,'POST',dict(body,query='invalid-json'),status=502))['code']=='invalid_output'
+    assert json.loads(client.http(search_path,'POST',dict(body,query='timeout-fixture'),status=504))['code']=='timeout'
+    assert json.loads(client.http(search_path,'POST',dict(body,query='xyzabc')))['status']=='tidak_ditemukan'
+    assert db_rows(d,'projects')==consistent and db_rows(d,'mcp_drafts')==drafts
+    work=client.get(id)
+    work['state']['features'][0]['name']='Ubah skor (nama baru)'
+    client.http(f'/api/projects/{id}','PUT',dict(version=work['version'],state=work['state']))
+    edit=db_rows(d,'projects')
+    revised=json.loads(client.http(search_path,'POST',body))
+    assert revised['graphVersion']>first['graphVersion'] and revised['cacheHit'] is False
+    assert first['graphVersion']!=revised['graphVersion'] and len(db_rows(d,'ai_search_cache').splitlines())==2
+    assert db_rows(d,'projects')==edit and db_rows(d,'mcp_drafts')==drafts
+    print('PHP HTTP + MariaDB: session/header, masked settings/test, two calls, cache/rotation/current status, budget, sanitized errors, graph invalidation, no snapshot/version/draft writes.')
+
+
+def verify_assets(client):
+    html = client.http('/')
+    assert html.encode() == (qa.dist/'index.html').read_bytes()
+    paths = re.findall(r'(?:src|href)="(/assets/[^"]+)"', html)
+    assert len(paths) >= 2
+    for path in paths:
+        with urlopen(f'http://127.0.0.1:{client.port}{path}',timeout=5) as res:
+            assert res.read() == (qa.dist/path[1:]).read_bytes()
+
+
+def browser_check(b, d, client, id, width):
+    base=f'http://127.0.0.1:{client.port}'
+    b.c('Page.enable'); b.c('Runtime.enable'); b.c('Network.enable')
+    b.c('Emulation.setDeviceMetricsOverride', width=width, height=850, deviceScaleFactor=1, mobile=width<700)
+    if width<700: b.c('Emulation.setTouchEmulationEnabled',enabled=True)
+    b.c('Network.setCookie',name='peta_owner',value=client.cookie.split('=',1)[1],url=base,httpOnly=True)
+    b.navigate(base,id)
+    surface='desktop' if width>700 else 'mobile'
+    canvas=f'document.querySelector(\'[data-peta-canvas="{surface}"]\')'
+    panel=f'{"aside[aria-label=Inspector]" if width>700 else "aside[aria-label='Inspector AI']"} [data-ai-results]'
+    rendered=f'document.querySelector({json.dumps(panel)})'
+    toggle='button[aria-label="Cari fitur dengan AI"]'
+    field='input[aria-label="Pertanyaan untuk AI"]'
+    transform=f'{canvas}?.firstElementChild.style.transform'
+    before=db_rows(d,'projects'); drafts=db_rows(d,'mcp_drafts')
+    if width>700:
+        b.expect(f'{transform} && !{transform}.includes("40px, 40px")')
+        b.click(f'[data-peta-canvas="{surface}"] button[aria-label="Perkecil"]')
+        b.js(f'window.beforeAiViewport={transform}')
+    b.click(toggle)
+    b.expect(f'document.querySelector({json.dumps(toggle)})?.getAttribute("aria-pressed")==="true" && document.activeElement.matches({json.dumps(field)})')
+    b.expect('document.body.innerText.includes("dikirim ke provider AI")')
+    b.c('Input.insertText',text='Kapan skor publik diperbarui?')
+    b.expect(f'!{rendered}')
+    b.c('Input.dispatchKeyEvent',type='keyDown',key='Enter',code='Enter',windowsVirtualKeyCode=13,text='\r')
+    b.c('Input.dispatchKeyEvent',type='keyUp',key='Enter',code='Enter',windowsVirtualKeyCode=13)
+    b.expect(f'{rendered}?.innerText.includes("Skor publik mengikuti perubahan.") && {rendered}.innerText.includes("Masuk dari arah lain")')
+    b.expect(f'!!{canvas}?.querySelector("[data-ai-suggestion]") && {canvas}.querySelector("[data-flow-node=F-005]").textContent.includes("Masuk")')
+    b.expect(f'{canvas}.querySelector("[data-presence-anchor=P-003]").classList.contains("opacity-30") && {canvas}.querySelector("[data-flow-edge=D-1]").getAttribute("opacity")==="1"')
+    b.expect(f'{canvas}.querySelector("[data-flow-node=F-003]").textContent.includes("Terkait") && document.documentElement.scrollWidth===document.documentElement.clientWidth')
+    b.js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+    if width>700: b.expect(f'{transform}!==window.beforeAiViewport')
+    if os.environ.get('PETA_QA_SCREENSHOTS'):
+        path=Path(os.environ['PETA_QA_SCREENSHOTS'])
+        path.mkdir(parents=True, exist_ok=True)
+        shot=b.c('Page.captureScreenshot',format='png')['data']
+        (path/f'ai-search-{surface}.png').write_bytes(base64.b64decode(shot))
+    b.click(panel+' button','Skor publik')
+    b.expect('document.activeElement.id.endsWith("F-002")')
+    b.click(panel+' button','Buka relasi')
+    b.expect('document.querySelector("[role=dialog]")?.innerText.includes("Sumber perubahan") && document.querySelector("[role=dialog]").innerText.includes("Skor publik") && document.querySelector("[role=dialog]").innerText.includes("Hasil pertandingan")')
+    assert db_rows(d,'projects')==before and db_rows(d,'mcp_drafts')==drafts and not b.puts
+    b.click('[role=dialog] button','Batal'); b.expect('!document.querySelector("[role=dialog]")')
+    b.click(panel+' button','Abaikan')
+    b.expect(f'!{canvas}.querySelector("[data-ai-suggestion]")')
+    b.click(panel+' button','Jalankan ulang')
+    b.expect(f'[...{rendered}.querySelectorAll("button")].some(e=>e.textContent==="Jalankan ulang" && !e.disabled) && !{rendered}.innerText.includes("Buka relasi")')
+    b.click(panel+' button','Hapus hasil')
+    b.expect(f'!{rendered} && !{canvas}.querySelector("[data-flow-node]")')
+    if width>700: b.expect(f'{transform}===window.beforeAiViewport')
+    b.click(field)
+    b.c('Input.dispatchKeyEvent',type='keyDown',key='a',code='KeyA',windowsVirtualKeyCode=65,modifiers=2)
+    b.c('Input.dispatchKeyEvent',type='keyUp',key='a',code='KeyA',windowsVirtualKeyCode=65,modifiers=2)
+    b.c('Input.insertText',text='xyzabc')
+    b.click('button[aria-label="Cari dengan AI"]')
+    b.expect(f'{rendered}?.innerText.includes("Tidak ditemukan") && !{canvas}.querySelector("[data-flow-node], .opacity-30")')
+    b.click('nav[aria-label=Mode] a','Impact'); b.expect(f'!{rendered} && !document.querySelector({json.dumps(field)})')
+    b.click('nav[aria-label=Mode] a','Feature map'); b.expect('!!document.querySelector(\'input[aria-label="Cari fitur"]\') && !document.querySelector("[data-ai-results]")')
+    b.click('button[aria-label="Pengaturan AI"]')
+    b.expect('document.querySelector("[role=dialog] input[type=password]")?.placeholder.includes("4321") && document.querySelector("[role=dialog] input[type=password]").value===""')
+    b.click('[role=dialog] button','Tes koneksi')
+    b.expect('document.querySelector("[role=dialog]")?.innerText.includes("Provider berhasil merespons.")')
+    assert db_rows(d,'projects')==before and db_rows(d,'mcp_drafts')==drafts and not b.puts and not b.errors
+    print(f'{width}px Chromium: toggle, original evidence, flow/incoming/related, dimming, focus, suggestion/cancel/ignore/rerun, clear/no match/tab exit, test connection, zero PUT and unchanged snapshots/versions/drafts.')
+
+
+def verify_browser(d, client):
+    verify_assets(client)
+    client.http(settings_path,'PUT',dict(settings, dailyLimit=40))
+    for width in (1440,390):
+        id=project(client,f'Demo AI {width} · Simulasi',extra=True)
+        client.draft(id,client.get(id)['version'],'Draft fixture tidak berubah')
+        profile=d/f'chrome-ai-{width}'
+        proc=sp.Popen([str(qa.chrome),'--no-sandbox','--disable-gpu','--remote-debugging-port=0',f'--user-data-dir={profile}','about:blank'],stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+        try:
+            active=profile/'DevToolsActivePort'; qa.wait(active.exists)
+            cp=active.read_text().splitlines()[0]
+            tab=json.load(urlopen(f'http://127.0.0.1:{cp}/json/list',timeout=5))[0]
+            with qa.connect(tab['webSocketDebuggerUrl'],max_size=8*1024**2) as ws:
+                browser_check(qa.Browser(ws,width),d,client,id,width)
+        finally: qa.stop(proc)
+
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory(dir=qa.tmp,prefix='peta-ai-isolated-') as td, contextlib.ExitStack() as stack:
+        d=Path(td)
+        port,log=qa.fixture(d,stack,ai=True)
+        client=qa.Client(port)
+        client.login()
+        try:
+            if '--serve' in sys.argv:
+                project(client,'Demo AI · Data dan provider simulasi',extra=True)
+                client.http(settings_path,'PUT',settings)
+                verify_assets(client)
+                print(f'Review fixture only: http://127.0.0.1:{port}/login · press Enter to stop',flush=True)
+                input()
+            else:
+                verify_api(d,client)
+                if '--browser' in sys.argv: verify_browser(d,client)
+        except Exception:
+            log.seek(0); print(log.read()[-1500:],file=sys.stderr); raise

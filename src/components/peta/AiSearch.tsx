@@ -1,0 +1,487 @@
+import { ArrowRight, Search } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  suggestionKey,
+  type AiCandidate,
+  type AiLiveDetails,
+  type AiSearchResult,
+  type AiSuggestion,
+} from "@/lib/peta/ai-api";
+import { cn } from "@/lib/utils";
+import { usePeta } from "./context";
+import { ImpactLabel, TestLabel, TypeTag } from "./labels";
+
+export function AiQuestion({
+  query,
+  onQuery,
+  onSubmit,
+  disabled,
+  pending,
+}: {
+  query: string;
+  onQuery: (value: string) => void;
+  onSubmit: () => void;
+  disabled: boolean;
+  pending: boolean;
+}) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    field.current?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <form
+      aria-label="Pencarian AI"
+      className="flex min-w-0 flex-1 items-center rounded-lg border border-primary/35 bg-accent/35 focus-within:ring-2 focus-within:ring-ring lg:w-[clamp(12rem,22vw,18rem)] lg:flex-none"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!query.trim() || disabled || pending) return;
+        if (window.matchMedia("(max-width: 767px)").matches) {
+          field.current?.setSelectionRange(0, 0);
+          field.current?.blur();
+        }
+        onSubmit();
+      }}
+    >
+      <input
+        ref={field}
+        aria-label="Pertanyaan untuk AI"
+        aria-describedby="peta-ai-privacy"
+        placeholder="Tanya tentang peta…"
+        enterKeyHint="search"
+        className="min-h-11 w-full min-w-0 bg-transparent pl-2.5 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        maxLength={500}
+        autoComplete="off"
+        disabled={disabled}
+      />
+      <button
+        type="submit"
+        aria-label="Cari dengan AI"
+        title="Cari dengan AI"
+        disabled={disabled || pending || !query.trim()}
+        className="grid size-11 shrink-0 place-items-center rounded-r-lg text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45"
+      >
+        <Search aria-hidden className="size-4" />
+      </button>
+    </form>
+  );
+}
+
+export function AiNotice({
+  active,
+  pending,
+  checking,
+  error,
+}: {
+  active: boolean;
+  pending: boolean;
+  checking: boolean;
+  error: string;
+}) {
+  if (!active && !checking && !error) return null;
+  return (
+    <div className="shrink-0 border-b border-border bg-card px-3 py-1.5 text-center text-xs leading-relaxed md:px-4">
+      {active && (
+        <p id="peta-ai-privacy" className="text-muted-foreground">
+          Pertanyaan dan bagian peta yang relevan dikirim ke provider AI.
+        </p>
+      )}
+      {checking && (
+        <p role="status" className="text-muted-foreground">
+          Memeriksa pengaturan AI…
+        </p>
+      )}
+      {pending && (
+        <p role="status" className="font-semibold text-primary">
+          Mencari di peta…
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="font-medium text-fail">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="grid gap-2 border-t border-border py-4">
+      <h3 className="text-sm font-bold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function ModelText({ children }: { children: string }) {
+  if (!children) return null;
+  return (
+    <p className="wrap-anywhere text-xs leading-relaxed text-muted-foreground">
+      <span className="font-semibold">Dibuat AI</span> · {children}
+    </p>
+  );
+}
+
+export function AiInspector({
+  result,
+  query,
+  index,
+  suggestions,
+  pending,
+  canOpen,
+  onSelect,
+  onIgnore,
+  onOpen,
+  onRerun,
+  onClear,
+}: {
+  result: AiSearchResult;
+  query: string;
+  index: number;
+  suggestions: AiSuggestion[];
+  pending: boolean;
+  canOpen: boolean;
+  onSelect: (i: number) => void;
+  onIgnore: (s: AiSuggestion) => void;
+  onOpen: (s: AiSuggestion) => void;
+  onRerun: () => void;
+  onClear: () => void;
+}) {
+  const { feature, focusFeature, connection } = usePeta();
+  const [selectedNode, setSelectedNode] = useState<string | null>(null);
+  const candidate: AiCandidate | undefined = result.candidates[index];
+  const details: AiLiveDetails = candidate ?? result.relatedDetails;
+  const name = (id: string) => feature(id)?.name ?? id;
+  const focus = (id: string) => {
+    setSelectedNode(id);
+    focusFeature(id);
+  };
+  const shortLink = (id: string) => (
+    <button
+      type="button"
+      disabled={!feature(id) || !!connection}
+      onClick={() => focus(id)}
+      className="min-h-11 text-left text-sm font-semibold wrap-anywhere text-primary underline-offset-3 hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-55"
+    >
+      {name(id)}
+    </button>
+  );
+  const nodeRows = (ids: string[], list: "steps" | "incoming" | "related") =>
+    ids.map((id) => {
+      const c = candidate;
+      const before =
+        list === "steps"
+          ? (c?.relations ?? []).filter(
+              (r) => r.targetId === id && c?.edges.includes(r.id) && !c.returns.includes(r.id),
+            )
+          : [];
+      const back =
+        list === "steps"
+          ? (c?.relations ?? []).filter((r) => r.sourceId === id && c?.returns.includes(r.id))
+          : [];
+      return (
+        <li key={id} className={cn("px-2.5 py-1.5", selectedNode === id && "bg-accent/65")}>
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            {shortLink(id)}
+            {details.testStatuses[id] && <TestLabel status={details.testStatuses[id]} />}
+          </div>
+          {(before.length > 0 || back.length > 0) && (
+            <div className="mb-1 flex flex-wrap items-center gap-1.5">
+              {[...new Set(before.map((r) => r.type))].map((type) => (
+                <TypeTag key={type} type={type} />
+              ))}
+              {back.map((r) => (
+                <span
+                  key={r.id}
+                  className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+                >
+                  <TypeTag type={r.type} /> Kembali ke {name(r.targetId)}
+                </span>
+              ))}
+            </div>
+          )}
+          <ModelText>{c?.explanations[id] ?? ""}</ModelText>
+        </li>
+      );
+    });
+  const notes = { trigger: "Trigger", condition: "Kondisi", expected: "Ekspektasi" } as const;
+  const gapGroups = [
+    ["Belum diuji", details.gaps.untested],
+    [
+      "Belum terverifikasi",
+      details.gaps.unverified.filter((id) => !details.gaps.untested.includes(id)),
+    ],
+    [
+      "Terisolasi dalam hasil",
+      details.gaps.isolated.filter((id) => !details.gaps.noDependency.includes(id)),
+    ],
+    ["Tanpa dependency aktif", details.gaps.noDependency],
+  ] as const;
+  return (
+    <div className="bg-card px-4 pb-3 text-sm" aria-label="Hasil pencarian AI" data-ai-results>
+      <header className="-mx-4 border-b border-border bg-card px-4 pt-3 pb-1 md:sticky md:top-0 md:z-10">
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
+          <h2 className="text-base font-bold">Hasil pencarian AI</h2>
+          <span className="text-xs text-muted-foreground">
+            {result.cacheHit ? "Dari cache" : "Hasil baru"}
+          </span>
+        </div>
+        <p className="mt-1 line-clamp-2 wrap-anywhere text-xs text-muted-foreground">{query}</p>
+        <div className="mt-1 -ml-2 flex flex-wrap items-center gap-x-2">
+          <Button
+            variant="ghost"
+            type="button"
+            size="sm"
+            className="min-h-11 text-primary"
+            onClick={onRerun}
+            disabled={pending || !canOpen}
+          >
+            Jalankan ulang
+          </Button>
+          <Button
+            variant="ghost"
+            type="button"
+            size="sm"
+            className="min-h-11 text-muted-foreground"
+            onClick={onClear}
+            disabled={!!connection}
+          >
+            Hapus hasil
+          </Button>
+        </div>
+      </header>
+      <div className="grid gap-2 py-4" aria-live="polite">
+        {result.status === "ditemukan" && result.answer ? (
+          <>
+            <h3 className="text-sm font-bold">Jawaban langsung</h3>
+            <p className="wrap-anywhere text-base leading-snug font-semibold">
+              {result.answer.text}
+            </p>
+            <p className="text-xs font-medium text-muted-foreground">
+              Dibuat AI · Didukung catatan relasi
+            </p>
+            <ul className="mt-1 rounded-lg border border-border bg-muted/45">
+              {result.answer.evidence.map((item) => (
+                <li key={item.id} className="border-b border-border p-2.5 last:border-0">
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                    <TypeTag type={item.type} /> {name(item.sourceId)}{" "}
+                    <ArrowRight aria-label="ke" className="size-3.5" /> {name(item.targetId)}
+                  </p>
+                  <dl className="mt-1.5 grid gap-1.5 text-xs">
+                    {(Object.keys(notes) as (keyof typeof notes)[]).flatMap((field) =>
+                      item.notes[field]
+                        ? [
+                            <div key={field}>
+                              <dt className="font-medium text-muted-foreground">{notes[field]}</dt>
+                              <dd className="whitespace-pre-wrap wrap-anywhere">
+                                {item.notes[field]}
+                              </dd>
+                            </div>,
+                          ]
+                        : [],
+                    )}
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : result.status === "sebagian" ? (
+          <>
+            <h3 className="text-sm font-bold">Belum bisa dipastikan dari data peta</h3>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Yang ditampilkan adalah hasil terdekat, bukan jawaban yang terverifikasi.
+            </p>
+          </>
+        ) : (
+          <>
+            <h3 className="text-sm font-bold">Tidak ditemukan</h3>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Coba persempit pertanyaan atau gunakan nama dan kata kunci yang lebih spesifik.
+            </p>
+          </>
+        )}
+      </div>
+      {!!result.candidates.length && (
+        <Section title="Kandidat flow">
+          <ul className="grid gap-1.5">
+            {result.candidates.map((c, i) => (
+              <li key={i}>
+                <button
+                  type="button"
+                  aria-pressed={index === i}
+                  onClick={() => {
+                    setSelectedNode(null);
+                    onSelect(i);
+                  }}
+                  disabled={!!connection}
+                  className="grid min-h-11 w-full gap-1 rounded-md border border-border px-2.5 py-2 text-left hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary/40 aria-pressed:bg-accent/60"
+                >
+                  <span className="wrap-anywhere font-semibold">
+                    {c.title || `Kandidat ${i + 1}`}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Dibuat AI · Keyakinan {c.confidence}
+                    {result.status === "sebagian" && " · Inferensi"}
+                  </span>
+                  {c.reason && (
+                    <span className="wrap-anywhere text-xs leading-relaxed text-muted-foreground">
+                      {c.reason}
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {candidate && (
+        <Section title="Ringkasan flow">
+          <p className="wrap-anywhere leading-relaxed">{candidate.summary.text}</p>
+          {candidate.summary.entry && (
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
+              <dt className="text-muted-foreground">Titik awal</dt>
+              <dd className="wrap-anywhere font-medium">{candidate.summary.entry}</dd>
+              {candidate.summary.steps > 0 && (
+                <>
+                  <dt className="text-muted-foreground">Outcome</dt>
+                  <dd className="wrap-anywhere font-medium">
+                    {candidate.summary.outcomes.length
+                      ? candidate.summary.outcomes.join(", ")
+                      : "Tidak ada outcome terminal"}
+                  </dd>
+                </>
+              )}
+            </dl>
+          )}
+          <ModelText>{candidate.narrative}</ModelText>
+        </Section>
+      )}
+      {!!candidate?.levels.length && (
+        <Section title="Langkah berurutan">
+          <ol className="grid gap-2">
+            {candidate.levels.map((level, i) => (
+              <li key={i}>
+                <p className="mb-1 text-xs font-semibold text-muted-foreground">
+                  {i + 1}. {i === 0 ? "Titik awal" : level.length > 1 ? "Cabang" : "Langkah"}
+                </p>
+                <ul className="divide-y divide-border rounded-md border border-border">
+                  {nodeRows(level, "steps")}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      )}
+      {!!candidate?.incoming.length && (
+        <Section title="Masuk dari arah lain">
+          <p className="text-xs text-muted-foreground">
+            Mengarah ke flow, tetapi tidak bisa dicapai searah dari titik awal.
+          </p>
+          <ul className="divide-y divide-border rounded-md border border-border">
+            {nodeRows(candidate.incoming, "incoming")}
+          </ul>
+        </Section>
+      )}
+      {!!(candidate?.related ?? result.related).length && (
+        <Section title="Fitur terkait">
+          <p className="text-xs text-muted-foreground">Belum terhubung ke flow yang ditampilkan.</p>
+          <ul className="divide-y divide-border rounded-md border border-border">
+            {nodeRows(candidate?.related ?? result.related, "related")}
+          </ul>
+        </Section>
+      )}
+      {(gapGroups.some(([, ids]) => ids.length) || details.uncertainDependencies.length > 0) && (
+        <Section title="Gap">
+          <dl className="grid gap-2 text-xs">
+            {gapGroups
+              .filter(([, ids]) => ids.length)
+              .map(([label, ids]) => (
+                <div key={label}>
+                  <dt className="font-semibold">{label}</dt>
+                  <dd className="wrap-anywhere text-muted-foreground">
+                    {ids.map(name).join(", ")}
+                  </dd>
+                </div>
+              ))}
+            {!!details.uncertainDependencies.length && (
+              <div>
+                <dt className="font-semibold">Kondisi relasi belum dipastikan</dt>
+                <dd className="wrap-anywhere text-muted-foreground">
+                  {details.uncertainDependencies
+                    .map((id) => {
+                      const relation = candidate?.relations.find((r) => r.id === id);
+                      return relation
+                        ? `${name(relation.sourceId)} → ${name(relation.targetId)} (${relation.type})`
+                        : id;
+                    })
+                    .join("; ")}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </Section>
+      )}
+      {!!suggestions.length && (
+        <Section title="Saran relasi">
+          <p className="text-xs text-muted-foreground">
+            Garis putus-putus bukan dependency dan tidak dihitung sebagai langkah.
+          </p>
+          <ul className="divide-y divide-border">
+            {suggestions.map((s) => (
+              <li className="py-2" key={suggestionKey(s)}>
+                <p className="flex flex-wrap items-center gap-1.5 wrap-anywhere font-semibold">
+                  {name(s.sourceId)} <ArrowRight aria-label="ke" className="size-3.5 shrink-0" />{" "}
+                  {name(s.targetId)}
+                </p>
+                <p className="my-1 text-xs text-muted-foreground">Keyakinan {s.confidence}</p>
+                <ModelText>{s.reason}</ModelText>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="min-h-11"
+                    disabled={!canOpen}
+                    onClick={() => onOpen(s)}
+                  >
+                    Buka relasi
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="min-h-11"
+                    disabled={!!connection}
+                    onClick={() => onIgnore(s)}
+                  >
+                    Abaikan
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {!!details.regression.length && (
+        <Section title="Catatan regresi run aktif">
+          <ul className="grid gap-2 text-xs">
+            {details.regression.map((item) => (
+              <li key={item.id}>
+                <p className="mb-1 wrap-anywhere font-semibold">
+                  {name(item.sourceFeatureId)} → {name(item.targetFeatureId)}
+                </p>
+                <ImpactLabel status={item.status} />
+                {item.conditionUnknown && (
+                  <p className="mt-1 text-muted-foreground">Kondisi belum dipastikan.</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </div>
+  );
+}

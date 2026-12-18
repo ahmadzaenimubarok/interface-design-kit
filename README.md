@@ -8,6 +8,7 @@ Peta Testing membantu QA memetakan fitur per halaman, mencatat hasil pengujian, 
 
 - **Feature map:** buat halaman dan kartu fitur. Klik kartu untuk melihat detail, dependency masuk/keluar, dan riwayat hasil tes.
 - **Cari fitur:** klik kolom di tengah toolbar, lalu ketik nama atau ID seperti `F-024`. Saran menampilkan nama, ID, dan halaman. Memilih saran memusatkan kartu di desktop atau langsung membuka detail di HP.
+- **Cari fitur dengan AI:** setelah mengatur dan mengetes provider, aktifkan **AI** di samping kolom pencarian untuk menanyakan peta. Inspector menunjukkan hasil dan catatan relasi yang menjadi bukti. Lihat [panduan AI dan rilis](docs/CARI-FITUR-AI.md).
 - **Cari Jalur:** pilih titik awal dan titik akhir dari proyek aktif. Peta menampilkan semua sambungan searah yang menghubungkan keduanya, termasuk cabang dan fitur perantara, tanpa membuat data flow baru. Lihat [Cara baca jalur](docs/CARI-JALUR.md).
 - **Hubungkan fitur:** pilih kartu sumber, tekan **+**, lalu pilih kartu target. Isi detail dependency dan simpan. Arah panah adalah **sumber perubahan → fitur yang dipengaruhi**.
 - **Hapus fitur:** buka detail, tekan ikon tempat sampah, lalu konfirmasi. Kartu hilang dari peta aktif dan relasinya dinonaktifkan; riwayat tes tetap tersimpan.

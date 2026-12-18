@@ -6,7 +6,8 @@ import { MobileView } from "@/components/peta/MobileView";
 import { RegressionList } from "@/components/peta/RegressionList";
 import { TopBar } from "@/components/peta/TopBar";
 import { ConnectDialog } from "@/components/peta/Dialogs";
-import { FlowPanel, type FlowHighlight } from "@/components/peta/FlowSearch";
+import { FlowPanel } from "@/components/peta/FlowSearch";
+import { AiInspector, AiNotice, AiQuestion } from "@/components/peta/AiSearch";
 import { PetaContext, type Mode, type PetaCtx, type Selection } from "@/components/peta/context";
 import { latestResult, traverse } from "@/lib/peta/impact";
 import { changeMode, useMode } from "@/lib/peta/mode-navigation";
@@ -15,6 +16,8 @@ import type { Project, ProjectData } from "@/lib/peta/projects-api";
 import { useSavedProject } from "@/lib/peta/use-saved-project";
 
 import { usePresence } from "@/lib/peta/use-presence";
+import { useAiSearch } from "@/lib/peta/use-ai-search";
+import { aiHighlight, type GraphHighlight } from "@/lib/peta/graph-highlight";
 
 export function App({
   project,
@@ -32,14 +35,31 @@ export function App({
   supplement: ReactNode;
 }) {
   const mode: Mode = useMode();
-  const { state: snapshot, status, dispatch, flush, pull, conflictData, discardLocal } = useSavedProject(project);
+  const {
+    state: snapshot,
+    status,
+    dispatch,
+    flush,
+    pull,
+    conflictData,
+    discardLocal,
+  } = useSavedProject(project);
   const state = useMemo(() => activeMap(snapshot), [snapshot]);
   const [selection, setSelection] = useState<Selection>(null);
   const [focusRequest, setFocusRequest] = useState<PetaCtx["focusRequest"]>(null);
   const [pickedSource, setPickedSource] = useState<string | null>(null);
   const [connection, setConnection] = useState<PetaCtx["connection"]>(null);
   const [flowProject, setFlowProject] = useState<number | null>(null);
-  const [flow, setFlow] = useState<FlowHighlight | null>(null);
+  const [flow, setFlow] = useState<GraphHighlight | null>(null);
+  const graphKey = useMemo(
+    () => JSON.stringify([snapshot.pages, snapshot.features, snapshot.deps]),
+    [snapshot.pages, snapshot.features, snapshot.deps],
+  );
+  const ai = useAiSearch(project.project.id, mode === "map", graphKey);
+  const aiFlow = ai.display
+    ? aiHighlight(state, ai.display.result, ai.index, ai.suggestions)
+    : null;
+  const canvasHighlight = ai.active ? aiFlow : flow;
   const flowOpen = mode === "map" && flowProject === project.project.id && !connection;
   if (flowProject !== null && !flowOpen) {
     setFlowProject(null);
@@ -53,11 +73,17 @@ export function App({
   if (mode !== "map" && connection) setConnection(null);
   if (mode !== "map" && focusRequest) setFocusRequest(null);
   const picking = connection !== null && connection.targetId === null;
-  const openFeature = !connection && selection?.kind === "feature" && state.features.some((f) => f.id === selection.id) ? selection.id : null;
+  const openFeature =
+    !connection &&
+    selection?.kind === "feature" &&
+    state.features.some((f) => f.id === selection.id)
+      ? selection.id
+      : null;
   const presence = usePresence(project.project.id, pull, openFeature);
   const featureViewers = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const peer of presence.peers) if (peer.featureId) counts.set(peer.featureId, (counts.get(peer.featureId) ?? 0) + 1);
+    for (const peer of presence.peers)
+      if (peer.featureId) counts.set(peer.featureId, (counts.get(peer.featureId) ?? 0) + 1);
     return counts;
   }, [presence.peers]);
   useEffect(() => {
@@ -162,6 +188,49 @@ export function App({
     ],
   );
 
+  const resetMapFocus = () => {
+    setSelection(null);
+    setFocusRequest(null);
+  };
+  const aiBlocked = busy || status !== "saved" || connection !== null;
+  const aiPanel = ai.display && (
+    <AiInspector
+      result={ai.display.result}
+      query={ai.display.query}
+      index={ai.index}
+      suggestions={ai.suggestions}
+      pending={ai.pending}
+      canOpen={!aiBlocked}
+      onSelect={(index) => {
+        resetMapFocus();
+        ai.setIndex(index);
+      }}
+      onIgnore={ai.ignore}
+      onOpen={({ sourceId, targetId }) => {
+        if (
+          aiBlocked ||
+          !state.features.some((f) => f.id === sourceId) ||
+          !state.features.some((f) => f.id === targetId) ||
+          state.deps.some((d) => d.sourceId === sourceId && d.targetId === targetId)
+        )
+          return;
+        setConnection({ sourceId, targetId });
+      }}
+      onClear={() => {
+        resetMapFocus();
+        ai.clear();
+        document
+          .querySelector<HTMLInputElement>('input[aria-label="Pertanyaan untuk AI"]')
+          ?.focus();
+      }}
+      onRerun={() => {
+        if (!aiBlocked && ai.display) {
+          resetMapFocus();
+          void ai.run(ai.display.query, true);
+        }
+      }}
+    />
+  );
   return (
     <PetaContext.Provider value={ctx}>
       <div className="flex h-dvh flex-col overflow-hidden bg-background">
@@ -175,14 +244,45 @@ export function App({
           onToggleFlow={() => {
             if (flowOpen) closeFlow();
             else {
-              setSelection(null);
-              setFocusRequest(null);
+              ai.exit();
+              resetMapFocus();
               setFlowProject(project.project.id);
               changeMode("map");
             }
           }}
+          aiActive={ai.active}
+          aiDisabled={aiBlocked || ai.checking}
+          aiQuestion={
+            <AiQuestion
+              query={ai.query}
+              onQuery={ai.setQuery}
+              pending={ai.pending}
+              disabled={aiBlocked}
+              onSubmit={() => {
+                resetMapFocus();
+                void ai.run(ai.query);
+              }}
+            />
+          }
+          onToggleAi={() => {
+            if (ai.active) {
+              resetMapFocus();
+              ai.exit();
+            } else
+              void ai.enable(() => {
+                setFlowProject(null);
+                setFlow(null);
+                resetMapFocus();
+              });
+          }}
           onProject={onProject}
           onNew={onNew}
+        />
+        <AiNotice
+          active={ai.active}
+          checking={ai.checking}
+          pending={ai.pending && mode === "map"}
+          error={ai.error}
         />
         {flowOpen && <FlowPanel onHighlight={setFlow} onClose={closeFlow} />}
         {supplement}
@@ -204,13 +304,31 @@ export function App({
           </p>
         )}
         {status === "conflict" && (
-          <div role="alert" className="max-h-48 overflow-auto border-b border-border bg-fail-soft px-4 py-2 text-sm text-fail">
+          <div
+            role="alert"
+            className="max-h-48 overflow-auto border-b border-border bg-fail-soft px-4 py-2 text-sm text-fail"
+          >
             Ada perubahan dari tab lain. Perubahanmu belum tersimpan.
             {conflictData?.notes.map(({ runId, action, optimisticId }) => {
-              const current = latestResult(conflictData.remote.state.results, action.featureId, runId);
-              return <p key={optimisticId} className="whitespace-pre-wrap break-words">{action.featureId}: catatanmu — {action.status}{action.note && ` · ${action.note}`}. Tersimpan — {current?.status ?? "Belum diuji"}{current?.note && ` · ${current.note}`}.</p>;
+              const current = latestResult(
+                conflictData.remote.state.results,
+                action.featureId,
+                runId,
+              );
+              return (
+                <p key={optimisticId} className="whitespace-pre-wrap break-words">
+                  {action.featureId}: catatanmu — {action.status}
+                  {action.note && ` · ${action.note}`}. Tersimpan —{" "}
+                  {current?.status ?? "Belum diuji"}
+                  {current?.note && ` · ${current.note}`}.
+                </p>
+              );
             })}
-            <button type="button" onClick={discardLocal} className="min-h-11 font-semibold underline">
+            <button
+              type="button"
+              onClick={discardLocal}
+              className="min-h-11 font-semibold underline"
+            >
               Buang perubahan lokal dan buka versi tersimpan
             </button>
           </div>
@@ -223,19 +341,45 @@ export function App({
                 <RegressionList />
               </div>
             ) : (
-              <GraphCanvas peers={presence.peers} setCursor={presence.setCursor} flow={flowOpen ? flow : null} surface="desktop" />
+              <GraphCanvas
+                peers={presence.peers}
+                setCursor={presence.setCursor}
+                flow={ai.active || flowOpen ? canvasHighlight : null}
+                surface="desktop"
+              />
             )}
           </main>
           <aside
             aria-label="Inspector"
             className="w-[360px] shrink-0 overflow-y-auto border-l border-border bg-card"
           >
-            <Inspector />
+            {aiPanel || <Inspector />}
           </aside>
         </div>
         {/* Phone: focused view with details below */}
         <main inert={busy || status === "conflict"} className="min-h-0 flex-1 md:hidden">
-          {flowOpen ? <GraphCanvas peers={presence.peers} setCursor={presence.setCursor} flow={flow} surface="mobile" /> : <MobileView />}
+          {flowOpen || ai.active ? (
+            <div className="flex h-full flex-col">
+              <div className={aiPanel ? "min-h-44 flex-[0.85]" : "min-h-0 flex-1"}>
+                <GraphCanvas
+                  peers={presence.peers}
+                  setCursor={presence.setCursor}
+                  flow={canvasHighlight}
+                  surface="mobile"
+                />
+              </div>
+              {aiPanel && (
+                <aside
+                  aria-label="Inspector AI"
+                  className="min-h-0 flex-1 overflow-y-auto border-t border-border bg-card"
+                >
+                  {aiPanel}
+                </aside>
+              )}
+            </div>
+          ) : (
+            <MobileView />
+          )}
         </main>
       </div>
     </PetaContext.Provider>
