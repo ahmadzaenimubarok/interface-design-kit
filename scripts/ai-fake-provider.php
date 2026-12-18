@@ -9,7 +9,7 @@ function peta_fixture_call(array $settings, array $target, string $stage, array 
     if ($stage !== 'interpret') throw peta_ai_bad_output();
     if ($payload['query'] === 'xyzabc') return ['intent'=>'feature','answer'=>null,'candidates'=>[],'related'=>[],'suggestions'=>[]];
     if ($payload['query'] === 'flow register salon') return ['intent'=>'flow','answer'=>null,
-        'candidates'=>[['entry'=>'F-006','goals'=>['F-013'],'title'=>'Registrasi salon']], 'related'=>['F-003'],
+        'candidates'=>[['entry'=>'F-008','goals'=>['F-009','F-013'],'title'=>'Registrasi salon']], 'related'=>['F-003'],
         'suggestions'=>[['sourceId'=>'F-013','targetId'=>'F-003','reason'=>'Perlu ditinjau.', 'confidence'=>'low']]];
     $deps = array_column($payload['dependencies'], 'id');
     return [

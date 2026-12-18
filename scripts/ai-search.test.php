@@ -195,3 +195,34 @@ eq(true, $limited['candidates'][0]['bounded']);
 eq(64, count($limited['candidates'][0]['levels']));
 eq(['NODE-66'], $limited['candidates'][0]['missingGoals']);
 echo "Server traverses beyond provider context and stops at the node budget\n";
+
+// A shared entry has a login shortcut as well as enrollment; setup is not the final goal.
+$journey = ['pages'=>[['id'=>'P','name'=>'Workshop member portal']], 'features'=>[], 'deps'=>[],
+    'activeRunId'=>'r', 'results'=>[], 'impacts'=>[]];
+foreach (['HOME'=>'Member entry','OTP'=>'Verify code','FORM'=>'Submit member form','SETUP'=>'Account setup',
+    'DETAIL'=>'Load first incomplete stage','PLAN'=>'Choose plan','ACT'=>'Confirm Pro','CALL'=>'Book orientation',
+    'SKIP'=>'Skip orientation','DONE'=>'Finish onboarding','END'=>'Member calendar'] as $id=>$name) {
+    $journey['features'][] = ['id'=>$id,'name'=>$name,'pageId'=>'P'];
+}
+$journey['deps'] = [dep('LOGIN','HOME','END','Returning member with completed profile'),
+    dep('DEP-ENROLL','HOME','OTP','Enroll workshop and request a verification code'), dep('VERIFY','OTP','FORM'),
+    dep('CREATE','FORM','SETUP'), dep('ALREADY','SETUP','END','Profile already complete'),
+    dep('LOAD','SETUP','DETAIL'), dep('NEXT','DETAIL','PLAN'), dep('PRO','PLAN','ACT'), dep('PROCALL','ACT','CALL'),
+    dep('DIRECT-CALL','PLAN','CALL'), dep('OPTIONAL','CALL','SKIP'), dep('SKIPDONE','SKIP','END'),
+    dep('BOOK','CALL','DONE'), dep('CALENDAR','DONE','END'), dep('RETRY','DONE','CALL')];
+$runJourney = static fn($candidate) => peta_ai_compose($journey, 'flow enroll workshop', static fn() => [
+    'intent'=>'flow','candidates'=>[$candidate],'related'=>[],'suggestions'=>[]]);
+foreach ([['entry'=>'FORM','goals'=>['SETUP','END']], ['entry'=>'HOME','goals'=>['SETUP','END']],
+    ['entry'=>'HOME','goals'=>['END'],'via'=>['DETAIL'],'startEdge'=>'DEP-ENROLL']] as $anchor) {
+    $result = $runJourney($anchor);
+    eq('ditemukan',$result['status']);
+    $flow = $result['candidates'][0];
+    eq('HOME',$flow['entry']);
+    eq(['END'],$flow['outcomes']);
+    eq([],array_values(array_intersect(['LOGIN','ALREADY'],$flow['edges'])));
+    foreach (['DEP-ENROLL','VERIFY','CREATE','LOAD','PRO','DIRECT-CALL','OPTIONAL','BOOK','CALENDAR'] as $rel) {
+        if (!in_array($rel,$flow['edges'],true)) throw new RuntimeException("Missing journey edge: $rel");
+    }
+    eq(['END'], $flow['levels'][count($flow['levels']) - 1]);
+}
+echo "Journey: recover action entry, keep intermediate checkpoints and verified branches without shortcuts\n";

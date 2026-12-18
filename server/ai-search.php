@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const PETA_AI_PROMPT_VERSION = 2;
+const PETA_AI_PROMPT_VERSION = 3;
 
 final class PetaAiError extends RuntimeException {
     public function __construct(public readonly int $status, public readonly string $kind, string $message) {
@@ -69,7 +69,7 @@ function peta_ai_expand(array $graph, array $seeds, int $depth = 2, int $nodeLim
 }
 
 /** Local ranking only chooses context; a lexical miss is not a semantic rejection. */
-function peta_ai_context(array $graph, string $query): array {
+function peta_ai_context(array $graph, string $query, ?array &$matchScores = null): array {
     $tokens = static function (string $text): array {
         preg_match_all('/[\p{L}\p{N}][\p{L}\p{N}-]*/u', mb_strtolower($text, 'UTF-8'), $matches);
         return array_fill_keys($matches[0], true);
@@ -126,7 +126,13 @@ function peta_ai_context(array $graph, string $query): array {
         $selected[$id] = true;
     }
     $deps = array_filter($graph['deps'], static fn($d) => isset($selected[$d['sourceId']], $selected[$d['targetId']]));
-    uksort($deps, static fn($a, $b) => ($noteScore[$b] <=> $noteScore[$a]) ?: strcmp((string)$a, (string)$b));
+    $position = array_flip(array_keys($selected));
+    uksort($deps, static function ($a, $b) use ($deps, $noteScore, $position): int {
+        $near = static fn($d) => min($position[$d['sourceId']], $position[$d['targetId']]);
+        return ($noteScore[$b] <=> $noteScore[$a]) ?: ($near($deps[$a]) <=> $near($deps[$b]))
+            ?: strcmp((string)$a, (string)$b);
+    });
+    $matchScores = $noteScore;
     foreach ($deps as $d) {
         foreach (['trigger','condition','expected'] as $key) $d[$key] = peta_ai_text($d[$key] ?? null, 140);
         $add($dependencies, $d, 10000);
@@ -226,7 +232,8 @@ function peta_ai_candidate(array $raw, array $ids, array $features, array $deps,
 }
 
 /** Follow only real, active, outward edges. Partially explored graphs must not be called complete. */
-function peta_ai_trace(array $graph, string $entry, array $goals): array {
+function peta_ai_trace(array $graph, string $entry, array $goals, array $blocked = [], int $nodeLimit = 64,
+    int $edgeLimit = 512, bool $avoidDirect = false): array {
     $queue = [$entry];
     $seen = [$entry=>true];
     $stops = array_fill_keys($goals, true);
@@ -237,11 +244,13 @@ function peta_ai_trace(array $graph, string $entry, array $goals): array {
         $from = $queue[$i];
         if (isset($stops[$from])) continue;
         foreach ($graph['outgoing'][$from] ?? [] as $id) {
-            if (++$inspected > 512) { $bounded = true; break 2; }
+            if ($inspected >= $edgeLimit) { $bounded = true; break 2; }
+            $inspected++;
             $d = $graph['deps'][$id];
             $to = $d['targetId'];
+            if (isset($blocked[$to]) || ($avoidDirect && $from === $entry && isset($stops[$to]))) continue;
             if (!isset($seen[$to])) {
-                if (count($queue) >= 64) { $bounded = true; continue; }
+                if (count($queue) >= $nodeLimit) { $bounded = true; continue; }
                 $seen[$to] = true;
                 $queue[] = $to;
             }
@@ -257,7 +266,93 @@ function peta_ai_trace(array $graph, string $entry, array $goals): array {
         $edges = array_filter($edges, static fn($d) => isset($corridor[$d['sourceId']], $corridor[$d['targetId']]));
         $queue = array_values(array_filter($queue, static fn($id) => isset($corridor[$id])));
     }
-    return [$queue, $edges, $reached, $missingGoals, $bounded];
+    return [$queue, $edges, $reached, $missingGoals, $bounded, $inspected];
+}
+
+/** Recover a preceding action only if the visible notes uniquely favor one connected edge. */
+function peta_ai_start_edge(array $candidate, array $graph, array $sub, string $entry): ?array {
+    $best = []; $score = 0.0;
+    foreach ($sub['deps'] as $id => $edge) {
+        $explicit = ($candidate['startEdge'] ?? null) === (string)$id;
+        $match = $sub['matchScores'][$id] ?? 0;
+        if (!$explicit && ($match <= 0 || $match < $score)) continue;
+        if ($edge['targetId'] !== $entry && $edge['sourceId'] !== $entry) {
+            [, , $reached, , $bounded] = peta_ai_trace($graph, $edge['targetId'], [$entry], [$edge['sourceId']=>true], 16, 48);
+            if (!$reached || ($bounded && !$explicit)) continue;
+        }
+        if ($explicit) return $edge;
+        if ($match > $score) { $score = $match; $best = []; }
+        $best[] = $edge;
+    }
+    return count($best) === 1 ? $best[0] : null;
+}
+
+function peta_ai_journey(array $graph, string $entry, array $goals, array $via, ?array $start): array {
+    $seen = [$entry=>true]; $deps = []; $reached = []; $bounded = false;
+    $from = $entry; $budget = 512; $implicit = false;
+    if ($start !== null && $start['sourceId'] !== $start['targetId']) {
+        $from = $start['targetId'];
+        $seen = [$start['sourceId']=>true, $from=>true];
+        $deps[$start['id']] = $start;
+        --$budget;
+        if ($entry !== $start['sourceId'] && $entry !== $from) array_unshift($via, $entry);
+    }
+    // Two reachable ordered anchors may be a checkpoint and its later destination, not competing termini.
+    if (count($goals) === 2) {
+        [$first, $last] = $goals;
+        [, , $toFirst, , , $a] = peta_ai_trace($graph, $from, [$first,$last], array_diff_key($seen, [$from=>true]), 40, min(80,$budget));
+        $budget -= $a;
+        if (in_array($first,$toFirst,true) || $from === $first) {
+            [, , $continues, , , $b] = peta_ai_trace($graph, $first, [$last], array_diff_key($seen,[$first=>true]), 40, min(80,$budget), true);
+            $budget -= $b;
+            if ($continues) {
+                if (!in_array($first, $via, true) && $from !== $first) $via[] = $first;
+                $goals = [$last];
+                $implicit = true;
+            }
+        }
+    }
+    $via = array_values(array_diff(array_unique($via), [$from], $goals));
+    if (!$goals) return [array_map('strval',array_keys($seen)), $deps, [], [], false];
+    $legs = [...array_map(static fn($id) => [$id], $via), $goals];
+    foreach ($legs as $i => $targets) {
+        $final = $i === count($legs) - 1;
+        [$nodes,$edges,$hit,,$trimmed,$cost] = peta_ai_trace($graph,$from,$targets,array_diff_key($seen,[$from=>true]),
+            65-count($seen),$budget,$final && $implicit);
+        $budget -= $cost;
+        $bounded = $bounded || $trimmed;
+        $seen += array_fill_keys($nodes,true);
+        $deps += $edges;
+        if ($final) $reached = $hit;
+        if (!$hit || $trimmed || $final) break;
+        $from = $hit[0];
+    }
+    return [array_map('strval',array_keys($seen)), $deps, $reached, array_values(array_diff($goals,$reached)), $bounded];
+}
+
+/** On a flow, layer the longest forward progression; a shortcut cannot put the outcome before a branch. */
+function peta_ai_flow_levels(string $entry, array $deps): array {
+    $adj = $marks = $returns = $order = [];
+    foreach ($deps as $id => $d) $adj[$d['sourceId']][$id] = $d['targetId'];
+    $visit = static function ($id) use (&$visit, &$marks, &$order, &$returns, $adj): void {
+        $marks[$id] = 1;
+        foreach ($adj[$id] ?? [] as $edge => $to) {
+            if (($marks[$to] ?? 0) === 1) $returns[$edge] = true;
+            elseif (!isset($marks[$to])) $visit($to);
+        }
+        $marks[$id] = 2;
+        $order[] = $id;
+    };
+    $visit($entry);
+    $distance = [$entry=>0]; $levels = [];
+    foreach (array_reverse($order) as $id) {
+        foreach ($adj[$id] ?? [] as $edge => $to) {
+            if (!isset($returns[$edge])) $distance[$to] = max($distance[$to] ?? 0, $distance[$id]+1);
+        }
+    }
+    foreach (peta_ai_walk([$entry],array_map('array_values',$adj)) as $id => $_) $levels[$distance[$id]][] = (string)$id;
+    ksort($levels,SORT_NUMERIC);
+    return [count($distance)>1 ? array_values($levels) : [], array_map('strval',array_keys($returns))];
 }
 
 /** Only graph-grounded IDs and bounded model text survive; live data is attached separately. */
@@ -286,9 +381,10 @@ function peta_ai_validate(array $raw, array $sub, array $state): array {
             $routeKey = json_encode([$entry, $sortedGoals]);
             if (isset($routes[$routeKey])) continue;
             $routes[$routeKey] = true;
-            // Without an identified goal, highlight the start only, not the whole downstream map.
-            [$ids, $deps, $reached, $missingGoals, $bounded] = $goals
-                ? peta_ai_trace($graph, $entry, $goals) : [[$entry], [], [], [], false];
+            $via = peta_ai_ids($candidate['via'] ?? null, $features, 3);
+            $start = $goals ? peta_ai_start_edge($candidate,$graph,$sub,$entry) : null;
+            [$ids, $deps, $reached, $missingGoals, $bounded] = peta_ai_journey($graph,$entry,$goals,$via,$start);
+            if ($start !== null) $candidate['entry'] = $start['sourceId'];
             $candidateFeatures = $graph['features'];
             $extra = array_values(array_unique([...$missingGoals, ...$related]));
         }
@@ -296,6 +392,7 @@ function peta_ai_validate(array $raw, array $sub, array $state): array {
         $set = array_fill_keys($ids, true);
         $c = peta_ai_candidate($candidate, $ids, $candidateFeatures, $deps, $extra);
         if ($intent === 'flow') {
+            [$c['levels'], $c['returns']] = peta_ai_flow_levels($c['entry'], $deps);
             $c['outcomes'] = $reached;
             $complete = (bool)$reached && !$missingGoals && !$bounded;
         }
@@ -350,14 +447,14 @@ function peta_ai_compose(array $state, string $query, callable $call): array {
     $nothing = static fn() => peta_ai_validate([], ['features'=>[], 'deps'=>[]], $state);
     if (!$graph['features']) return $nothing();
     if (count($graph['features']) > 800) throw new PetaAiError(422, 'map_too_large', 'Peta melebihi batas pencarian AI (800 fitur aktif).');
-    $context = peta_ai_context($graph, $query);
+    $context = peta_ai_context($graph, $query, $matchScores);
     $raw = $call('interpret', $context);
     if (!in_array($raw['intent'] ?? null, ['flow','effect','feature'], true)) throw peta_ai_bad_output();
     foreach (['candidates','related','suggestions'] as $field) {
         if (!is_array($raw[$field] ?? null) || !array_is_list($raw[$field])) throw peta_ai_bad_output();
     }
     $sub = ['features'=>array_intersect_key($graph['features'], array_column($context['features'], null, 'id')),
-        'deps'=>array_intersect_key($graph['deps'], array_column($context['dependencies'], null, 'id'))];
+        'deps'=>array_intersect_key($graph['deps'], array_column($context['dependencies'], null, 'id')), 'matchScores'=>$matchScores];
     return peta_ai_validate($raw, $sub, $state);
 }
 
