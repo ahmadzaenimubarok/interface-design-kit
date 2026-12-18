@@ -38,6 +38,8 @@ export function TopBar({
   busy,
   status,
   peerCount,
+  flowOpen,
+  onToggleFlow,
   onProject,
   onNew,
 }: {
@@ -46,6 +48,8 @@ export function TopBar({
   busy: boolean;
   status: SaveStatus;
   peerCount: number;
+  flowOpen: boolean;
+  onToggleFlow: () => void;
   onProject: (id: number) => void;
   onNew: () => void;
 }) {
@@ -176,7 +180,7 @@ export function TopBar({
         </span>
         <div className="col-span-2 row-start-1 flex items-center gap-2 justify-self-center md:col-span-1 md:col-start-2">
           <FeatureSearch busy={busy} />
-          <FlowSearch key={projectId} busy={busy || status === "conflict"} />
+          <FlowSearch busy={busy || status === "conflict"} open={flowOpen} onToggle={onToggleFlow} />
         </div>
         <div className="row-start-2 flex min-w-0 items-center justify-end gap-1.5 md:col-start-3 md:row-start-1">
           <a

@@ -56,7 +56,8 @@ it("opens Cari Jalur, shows both real routes without saving, and resets an unrea
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: "Cari Jalur" }));
-  const dialog = within(screen.getByRole("dialog", { name: "Cari Jalur" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  const dialog = within(screen.getByRole("region", { name: "Cari Jalur" }));
   const start = dialog.getByRole("combobox", { name: "Titik awal" });
   const end = () => dialog.getByRole("combobox", { name: "Titik akhir" });
   expect(end()).toBeDisabled();
@@ -66,9 +67,11 @@ it("opens Cari Jalur, shows both real routes without saving, and resets an unrea
   expect(dialog.queryByRole("option", { name: /Tambah stok/ })).not.toBeInTheDocument();
   fireEvent.click(dialog.getByRole("option", { name: /Buka kalender/ }));
   expect(dialog.getByText("4 fitur · 4 sambungan")).toBeVisible();
-  expect(dialog.getByRole("heading", { name: "Lengkapi profil" })).toBeVisible();
-  expect(dialog.getByText("Validasi sesi → Buka kalender (WORKFLOW)")).toBeInTheDocument();
-  expect(dialog.getByText("Validasi sesi → Lengkapi profil (WORKFLOW)")).toBeInTheDocument();
+  const canvas = document.querySelector('[data-peta-canvas="desktop"]')!;
+  expect(canvas.querySelector('[data-flow-edge="F-2-F-4"]')).toBeInTheDocument();
+  expect(canvas.querySelector('[data-flow-edge="F-2-F-3"]')).toBeInTheDocument();
+  expect(canvas.querySelector('[data-flow-edge="F-5-F-6"]')).not.toBeInTheDocument();
+  expect(canvas.querySelector('[data-flow-node="F-3"]')).toBeInTheDocument();
   fireEvent.change(start, { target: { value: "pilih produk" } });
   fireEvent.keyDown(start, { key: "Enter" });
   expect(end()).toBeDisabled();
@@ -77,6 +80,9 @@ it("opens Cari Jalur, shows both real routes without saving, and resets an unrea
   expect(end()).toBeEnabled();
   fireEvent.change(end(), { target: { value: "stok" } });
   fireEvent.keyDown(end(), { key: "Enter" });
-  expect(dialog.getByText("Pilih produk → Tambah stok (DATA)")).toBeInTheDocument();
+  expect(canvas.querySelector('[data-flow-edge="F-5-F-6"]')).toBeInTheDocument();
+  fireEvent.click(dialog.getByRole("button", { name: "Tutup Cari Jalur" }));
+  expect(screen.queryByRole("region", { name: "Cari Jalur" })).not.toBeInTheDocument();
+  expect(canvas.querySelector("[data-flow-edge]")).not.toBeInTheDocument();
   expect(request).not.toHaveBeenCalled();
 });

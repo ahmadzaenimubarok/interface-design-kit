@@ -6,6 +6,7 @@ import { MobileView } from "@/components/peta/MobileView";
 import { RegressionList } from "@/components/peta/RegressionList";
 import { TopBar } from "@/components/peta/TopBar";
 import { ConnectDialog } from "@/components/peta/Dialogs";
+import { FlowPanel, type FlowHighlight } from "@/components/peta/FlowSearch";
 import { PetaContext, type Mode, type PetaCtx, type Selection } from "@/components/peta/context";
 import { latestResult, traverse } from "@/lib/peta/impact";
 import { changeMode, useMode } from "@/lib/peta/mode-navigation";
@@ -37,6 +38,18 @@ export function App({
   const [focusRequest, setFocusRequest] = useState<PetaCtx["focusRequest"]>(null);
   const [pickedSource, setPickedSource] = useState<string | null>(null);
   const [connection, setConnection] = useState<PetaCtx["connection"]>(null);
+  const [flowProject, setFlowProject] = useState<number | null>(null);
+  const [flow, setFlow] = useState<FlowHighlight | null>(null);
+  const flowOpen = mode === "map" && flowProject === project.project.id && !connection;
+  if (flowProject !== null && !flowOpen) {
+    setFlowProject(null);
+    setFlow(null);
+  }
+  const closeFlow = () => {
+    setFlowProject(null);
+    setFlow(null);
+    document.getElementById("peta-flow-trigger")?.focus();
+  };
   if (mode !== "map" && connection) setConnection(null);
   if (mode !== "map" && focusRequest) setFocusRequest(null);
   const picking = connection !== null && connection.targetId === null;
@@ -158,9 +171,20 @@ export function App({
           busy={busy}
           status={status}
           peerCount={presence.connected ? presence.peers.length : 0}
+          flowOpen={flowOpen}
+          onToggleFlow={() => {
+            if (flowOpen) closeFlow();
+            else {
+              setSelection(null);
+              setFocusRequest(null);
+              setFlowProject(project.project.id);
+              changeMode("map");
+            }
+          }}
           onProject={onProject}
           onNew={onNew}
         />
+        {flowOpen && <FlowPanel onHighlight={setFlow} onClose={closeFlow} />}
         {supplement}
         {connection && <ConnectDialog />}
         {status === "error" && (
@@ -199,7 +223,7 @@ export function App({
                 <RegressionList />
               </div>
             ) : (
-              <GraphCanvas peers={presence.peers} setCursor={presence.setCursor} />
+              <GraphCanvas peers={presence.peers} setCursor={presence.setCursor} flow={flowOpen ? flow : null} surface="desktop" />
             )}
           </main>
           <aside
@@ -211,7 +235,7 @@ export function App({
         </div>
         {/* Phone: focused view with details below */}
         <main inert={busy || status === "conflict"} className="min-h-0 flex-1 md:hidden">
-          <MobileView />
+          {flowOpen ? <GraphCanvas peers={presence.peers} setCursor={presence.setCursor} flow={flow} surface="mobile" /> : <MobileView />}
         </main>
       </div>
     </PetaContext.Provider>

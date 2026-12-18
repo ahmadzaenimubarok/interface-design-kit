@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { impactStatusOf, testStatusOf, traverse } from "@/lib/peta/impact";
 import { computeLayout, edgeGeometry, HEAD_H } from "@/lib/peta/layout";
@@ -8,6 +8,7 @@ import { CritLabel, Id, ImpactLabel, TestLabel } from "./labels";
 import { ConnectButton, ConnectHint } from "./ConnectControls";
 
 import type { Peer, PresenceCursor } from "@/lib/peta/collaboration";
+import type { FlowHighlight } from "./FlowSearch";
 
 const MIN_Z = 0.3;
 const MAX_Z = 1.8;
@@ -21,7 +22,7 @@ interface View {
 
 import { FeaturePresence } from "./FeaturePresence";
 
-export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (cursor: PresenceCursor | null) => void }) {
+export function GraphCanvas({ peers, setCursor, flow, surface }: { peers: Peer[]; setCursor: (cursor: PresenceCursor | null) => void; flow: FlowHighlight | null; surface: "desktop" | "mobile" }) {
   const {
     state,
     dispatch,
@@ -37,11 +38,16 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
     focusRequest,
   } = usePeta();
   const picking = connection !== null && connection.targetId === null;
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const markers = useId();
+  const [closedPages, setCollapsed] = useState<Set<string>>(() => new Set());
+  const collapsed = useMemo(() => flow ? new Set([...closedPages].filter((id) => !flow.pages.has(id))) : closedPages, [closedPages, flow]);
   const [view, setView] = useState<View>({ x: 40, y: 40, k: 1 });
   const containerRef = useRef<HTMLDivElement>(null);
   const fitted = useRef(false);
   const lastFocus = useRef<typeof focusRequest>(null);
+  const lastFlow = useRef("");
+  const beforeFlow = useRef<View | null>(null);
+  const flowKey = flow ? JSON.stringify([flow.from, flow.to, [...flow.nodes].sort()]) : "";
 
   const layout = useMemo(
     () => computeLayout(state.pages, state.features, state.deps, collapsed),
@@ -53,6 +59,25 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
     if (width === 0 || height === 0) return;
+    if (flow) {
+      const cards = [...flow.nodes].flatMap((id) => {
+        const rect = layout.nodes.get(id);
+        return rect ? [rect] : [];
+      });
+      if (!cards.length) return;
+      const bounds = cards.reduce((b, r) => ({ left: Math.min(b.left, r.x), top: Math.min(b.top, r.y), right: Math.max(b.right, r.x + r.w), bottom: Math.max(b.bottom, r.y + r.h) }), { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
+      for (const edge of state.deps) {
+        if (!flow.edges.has(edge.id)) continue;
+        const a = layout.nodes.get(edge.sourceId), b = layout.nodes.get(edge.targetId);
+        const geometry = a && b && edgeGeometry(a, b);
+        if (!geometry) continue;
+        bounds.left = Math.min(bounds.left, geometry.mx - 34);
+        bounds.right = Math.max(bounds.right, geometry.mx + 34);
+      }
+      const k = clamp(Math.min((width - 40) / (bounds.right - bounds.left), (height - 92) / (bounds.bottom - bounds.top)), MIN_Z, 1);
+      setView({ k, x: width / 2 - (bounds.left + bounds.right) * k / 2, y: (height - 42) / 2 - (bounds.top + bounds.bottom) * k / 2 });
+      return;
+    }
     const pad = 56;
     const k = clamp(
       Math.min((width - pad * 2) / (layout.width + 60), (height - pad * 2 - 40) / layout.height),
@@ -64,7 +89,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
       x: (width - (layout.width + 60) * k) / 2,
       y: Math.max(pad + 24, Math.min(120, (height - layout.height * k) / 2)),
     });
-  }, [layout.width, layout.height]);
+  }, [layout, flow, state.deps]);
 
   useEffect(() => {
     if (fitted.current) return;
@@ -73,6 +98,23 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
     fitted.current = true;
     fit();
   }, [fit]);
+
+  useEffect(() => {
+    if (flowKey === lastFlow.current || !containerRef.current?.clientWidth) return;
+    const frame = requestAnimationFrame(() => {
+      if (flowKey) {
+        beforeFlow.current ??= view;
+        lastFlow.current = flowKey;
+        fit();
+      } else {
+        const previous = beforeFlow.current;
+        beforeFlow.current = null;
+        lastFlow.current = "";
+        if (previous) setView(previous);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [fit, flowKey, view]);
 
   useEffect(() => {
     if (
@@ -106,10 +148,10 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
           y: canvas.clientHeight / 2 - (node.y + node.h / 2) * k,
         };
       });
-      document.getElementById(`peta-graph-node-${focusRequest.id}`)?.focus({ preventScroll: true });
+      document.getElementById(`peta-graph-node-${surface === "mobile" ? "mobile-" : ""}${focusRequest.id}`)?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [collapsed, focusRequest, layout, mode, selection, state.features]);
+  }, [collapsed, focusRequest, layout, mode, selection, state.features, surface]);
 
   // Wheel zoom anchored at the cursor; native listener so preventDefault works.
   const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
@@ -213,6 +255,11 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
     const impactEdges = new Set<string>();
     const tags = new Map<string, string>();
     let active = false;
+    if (flow) {
+      tags.set(flow.from, "Awal");
+      tags.set(flow.to, "Akhir");
+      return { nodes: flow.nodes, edges: flow.edges, impactEdges, tags, active: true };
+    }
     if (mode === "impact" && impactSourceId) {
       active = true;
       nodes.add(impactSourceId);
@@ -256,7 +303,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
       }
     }
     return { nodes, edges, impactEdges, tags, active };
-  }, [mode, impactSourceId, selection, state.deps, state.impacts, state.activeRunId]);
+  }, [flow, mode, impactSourceId, selection, state.deps, state.impacts, state.activeRunId]);
 
   const toggle = (id: string) =>
     setCollapsed((prev) => {
@@ -271,6 +318,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
   return (
     <div
       ref={containerRef}
+      data-peta-canvas={surface}
       className="canvas-dots relative h-full w-full touch-none overflow-hidden select-none"
       style={{
         backgroundSize: `${22 * view.k}px ${22 * view.k}px`,
@@ -304,6 +352,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
                 type="button"
                 data-nopan
                 onClick={() => toggle(p.id)}
+                disabled={flow?.pages.has(p.id)}
                 aria-expanded={!isCollapsed}
                 className="flex w-full items-center gap-2 rounded-t-2xl px-3 text-left hover:bg-accent/60"
                 style={{ height: HEAD_H }}
@@ -356,7 +405,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
         >
           <defs>
             <marker
-              id="arrow-dep"
+              id={`${markers}-arrow-dep`}
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
@@ -368,7 +417,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
               <path d="M0,0.5 L9,5 L0,9.5 Z" fill="var(--dep)" />
             </marker>
             <marker
-              id="arrow-impact"
+              id={`${markers}-arrow-impact`}
               viewBox="0 0 10 10"
               refX="8"
               refY="5"
@@ -382,25 +431,28 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
           </defs>
           {state.deps.map((d) => {
             if (!d.active) return null;
+            if (flow && !flow.edges.has(d.id)) return null;
             const a = layout.nodes.get(d.sourceId);
             const b = layout.nodes.get(d.targetId);
             if (!a || !b) return null;
             const g = edgeGeometry(a, b);
             if (!g) return null;
             const isImpact = hl.impactEdges.has(d.id);
+            const flowDep = flow !== null && d.type !== "WORKFLOW";
             const on = hl.edges.has(d.id);
             const dim = hl.active && !on;
             const selected = selection?.kind === "dep" && selection.id === d.id;
             return (
-              <g key={d.id} opacity={dim ? 0.13 : 1}>
+              <g key={d.id} opacity={dim ? 0.13 : 1} data-flow-edge={flow ? d.id : undefined}>
                 <path
                   d={g.d}
                   fill="none"
-                  stroke={isImpact ? "var(--impact)" : "var(--dep)"}
-                  strokeWidth={isImpact ? 2.4 : on || selected ? 2.2 : 1.5}
+                  stroke={isImpact || flowDep ? "var(--impact)" : "var(--dep)"}
+                  strokeWidth={flow ? 3.2 : isImpact ? 2.4 : on || selected ? 2.2 : 1.5}
                   strokeOpacity={isImpact || on ? 1 : 0.7}
+                  strokeDasharray={flowDep ? "7 5" : undefined}
                   className={isImpact ? "impact-flow" : undefined}
-                  markerEnd={isImpact ? "url(#arrow-impact)" : "url(#arrow-dep)"}
+                  markerEnd={`url(#${markers}-arrow-${isImpact || flowDep ? "impact" : "dep"})`}
                 />
                 <path
                   d={g.d}
@@ -422,7 +474,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
                       height={18}
                       rx={9}
                       fill="var(--card)"
-                      stroke={isImpact ? "var(--impact)" : "var(--dep)"}
+                      stroke={isImpact || flowDep ? "var(--impact)" : "var(--dep)"}
                       strokeWidth={1}
                     />
                     <text
@@ -431,7 +483,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
                       fontSize={9.5}
                       fontWeight={600}
                       fontFamily="var(--font-mono)"
-                      fill={isImpact ? "var(--impact-ink)" : "var(--accent-foreground)"}
+                      fill={isImpact || flowDep ? "var(--impact-ink)" : "var(--accent-foreground)"}
                     >
                       {d.type}
                     </text>
@@ -458,8 +510,9 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
           return (
             <Fragment key={f.id}>
               <button
-                id={`peta-graph-node-${f.id}`}
+                id={`peta-graph-node-${surface === "mobile" ? "mobile-" : ""}${f.id}`}
                 data-presence-anchor={f.id}
+                data-flow-node={flow?.nodes.has(f.id) ? f.id : undefined}
                 type="button"
                 data-nopan
                 aria-pressed={selected}
@@ -472,7 +525,8 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
                   picking &&
                     (selected ? "bg-accent" : "border-dashed border-primary/65 hover:bg-accent"),
                   isSource && "border-fail ring-2 ring-fail/20",
-                  tag && !isSource && tag !== "Kandidat penyebab" && "border-impact",
+                  flow?.nodes.has(f.id) && "border-primary/65",
+                  !flow && tag && !isSource && tag !== "Kandidat penyebab" && "border-impact",
                   dim && "opacity-30",
                 )}
                 style={{ left: r.x, top: r.y, width: r.w, height: r.h }}
@@ -484,7 +538,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
                       "absolute -top-2.5 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold",
                       isSource
                         ? "bg-fail text-primary-foreground"
-                        : tag === "Kandidat penyebab"
+                        : flow || tag === "Kandidat penyebab"
                           ? "bg-primary text-primary-foreground"
                           : "bg-impact text-foreground",
                     )}
@@ -502,7 +556,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
                   {impact !== "Tidak terindikasi" && <ImpactLabel status={impact} />}
                 </span>
               </button>
-              {mode === "map" && selected && !connection && state.features.length > 1 && (
+              {mode === "map" && selected && !connection && !flow && state.features.length > 1 && (
                 <ConnectButton
                   id={f.id}
                   iconOnly
@@ -571,13 +625,13 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
       {/* Legend */}
       <div
         data-nopan
-        className="absolute bottom-3 left-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card/95 px-3 py-2 text-[11px] text-muted-foreground backdrop-blur-sm"
+        className="absolute bottom-14 left-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-border bg-card/95 px-3 py-2 text-[11px] text-muted-foreground backdrop-blur-sm md:bottom-3"
       >
         <span className="flex items-center gap-1.5">
           <svg width="26" height="6" aria-hidden>
             <line x1="0" y1="3" x2="26" y2="3" stroke="var(--dep)" strokeWidth="2" />
           </svg>
-          Dependency
+          {flow ? "Jalur workflow" : "Dependency"}
         </span>
         <span className="flex items-center gap-1.5">
           <svg width="26" height="6" aria-hidden>
@@ -591,7 +645,7 @@ export function GraphCanvas({ peers, setCursor }: { peers: Peer[]; setCursor: (c
               strokeDasharray="6 4"
             />
           </svg>
-          Potensi dampak
+          {flow ? "Dependensi" : "Potensi dampak"}
         </span>
       </div>
 

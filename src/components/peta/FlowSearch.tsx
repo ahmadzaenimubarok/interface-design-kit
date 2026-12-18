@@ -1,17 +1,17 @@
-import { ArrowRight, GitFork, Search } from "lucide-react";
-import { useId, useMemo, useState } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { ArrowRight, GitFork, Search, X } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { indexFeatures, searchFeatures } from "@/lib/peta/feature-search";
 import { buildFlowGraph, flowBetween, flowTargets } from "@/lib/peta/flow-path";
 import { cn } from "@/lib/utils";
 import { usePeta } from "./context";
-import { FlowDiagram } from "./FlowDiagram";
+
+export type FlowHighlight = {
+  from: string;
+  to: string;
+  nodes: Set<string>;
+  edges: Set<string>;
+  pages: Set<string>;
+};
 
 function Endpoint({
   label,
@@ -146,30 +146,38 @@ function Endpoint({
   );
 }
 
-export function FlowSearch({ busy }: { busy: boolean }) {
+export function FlowSearch({
+  busy,
+  open,
+  onToggle,
+}: {
+  busy: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const { connection } = usePeta();
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <button
-          type="button"
-          disabled={busy || connection !== null}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-input bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-        >
-          <GitFork aria-hidden className="size-4" /> Cari Jalur
-        </button>
-      </DialogTrigger>
-      <DialogContent
-        className="flex max-h-[calc(100dvh-1rem)] max-w-[min(96vw,88rem)] flex-col gap-0 overflow-auto rounded-xl border-border p-0"
-        closeLabel="Tutup Cari Jalur"
-      >
-        <FlowPanel />
-      </DialogContent>
-    </Dialog>
+    <button
+      id="peta-flow-trigger"
+      type="button"
+      disabled={busy || connection !== null}
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls={open ? "peta-flow-panel" : undefined}
+      className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-input bg-card px-2.5 text-xs font-semibold whitespace-nowrap text-primary hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 aria-expanded:border-primary/50 aria-expanded:bg-accent"
+    >
+      <GitFork aria-hidden className="size-4" /> Cari Jalur
+    </button>
   );
 }
 
-function FlowPanel() {
+export function FlowPanel({
+  onHighlight,
+  onClose,
+}: {
+  onHighlight: (value: FlowHighlight | null) => void;
+  onClose: () => void;
+}) {
   const { state } = usePeta();
   const [from, setFrom] = useState<string>();
   const [to, setTo] = useState<string>();
@@ -195,15 +203,27 @@ function FlowPanel() {
     () => (from && selectedEnd ? flowBetween(graph, from, selectedEnd) : null),
     [graph, from, selectedEnd],
   );
-  const depPresent = result?.edges.some((edge) => edge.type !== "WORKFLOW");
+  useEffect(() => {
+    onHighlight(
+      result && from && selectedEnd
+        ? {
+            from,
+            to: selectedEnd,
+            nodes: new Set(result.features.map((feature) => feature.id)),
+            pages: new Set(result.features.map((feature) => feature.pageId)),
+            edges: new Set(result.edges.map((edge) => edge.id)),
+          }
+        : null,
+    );
+  }, [from, onHighlight, result, selectedEnd]);
   return (
-    <>
-      <div className="border-b border-border bg-card px-4 pt-5 pb-2 sm:px-6">
-        <DialogTitle className="pr-10 text-xl font-bold sm:text-2xl">Cari Jalur</DialogTitle>
-        <DialogDescription className="mt-1 max-w-[65ch]">
-          Pilih dua fitur untuk melihat semua jalur yang menghubungkan keduanya.
-        </DialogDescription>
-        <div className="mt-4 grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-end sm:gap-3.5">
+    <section
+      id="peta-flow-panel"
+      aria-label="Cari Jalur"
+      className="relative z-30 shrink-0 border-b border-primary/20 bg-card px-3 pt-2 md:px-4"
+    >
+      <div className="mx-auto max-w-4xl pr-12">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-end gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-3.5">
           <Endpoint
             label="Titik awal"
             entries={index}
@@ -223,13 +243,15 @@ function FlowPanel() {
             choose={setTo}
           />
         </div>
-        <div className="mt-1 flex flex-wrap items-center gap-x-4 text-xs text-muted-foreground">
-          <p aria-live="polite" className="py-1">
-            {!from
-              ? "Pilih titik awal terlebih dahulu."
-              : choices.length
-                ? `${choices.length} fitur dapat dicapai dari titik awal.`
-                : "Tidak ada tujuan yang terhubung dengan pilihan ini."}
+        <div className="flex flex-wrap items-center gap-x-4 text-xs text-muted-foreground">
+          <p role="status" className="py-1">
+            {result
+              ? `${result.features.length} fitur · ${result.edges.length} sambungan`
+              : !from
+                ? "Pilih titik awal terlebih dahulu."
+                : choices.length
+                  ? `${choices.length} fitur dapat dicapai dari titik awal.`
+                  : "Tidak ada tujuan yang terhubung dengan pilihan ini."}
           </p>
           <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
             <input
@@ -253,46 +275,15 @@ function FlowPanel() {
           </label>
         </div>
       </div>
-      <section
-        aria-label="Peta jalur"
-        className="peta-flow-board relative min-h-52 px-4 py-4 sm:px-6"
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Tutup Cari Jalur"
+        title="Tutup Cari Jalur"
+        className="absolute top-3 right-3 grid size-11 place-items-center rounded-lg text-muted-foreground hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <div className="mb-3 flex flex-wrap items-baseline justify-between gap-1">
-          <h3 className="text-base font-bold">Peta jalur</h3>
-          {result && (
-            <p className="text-xs text-muted-foreground">
-              <span className="font-bold text-primary">━</span> Workflow
-              {depPresent && (
-                <>
-                  {" "}
-                  <span className="ml-2 font-bold text-impact-foreground">┄</span> Dependensi
-                </>
-              )}
-            </p>
-          )}
-        </div>
-        {result && from && selectedEnd ? (
-          <>
-            <p role="status" className="text-xs text-muted-foreground">
-              {result.features.length} fitur · {result.edges.length} sambungan
-            </p>
-            <FlowDiagram result={result} from={from} to={selectedEnd} pages={state.pages} />
-            {depPresent && (
-              <p className="text-xs text-muted-foreground">
-                Dependensi menunjukkan hubungan antarfitur, bukan urutan tindakan pengguna.
-              </p>
-            )}
-          </>
-        ) : (
-          <p className="rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
-            {from
-              ? choices.length
-                ? "Pilih titik akhir untuk menampilkan jalur."
-                : "Coba titik awal lain atau sertakan dependensi."
-              : "Pilih titik awal, lalu pilih salah satu tujuan yang terhubung."}
-          </p>
-        )}
-      </section>
-    </>
+        <X aria-hidden className="size-4" />
+      </button>
+    </section>
   );
 }

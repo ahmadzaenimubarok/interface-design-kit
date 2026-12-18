@@ -2,8 +2,8 @@
 
 Buka **Cari Jalur** di sebelah **Cari fitur**, lalu cari nama atau ID fitur untuk **Titik awal** dan **Titik akhir**. Pilihan akhir hanya memuat fitur yang bisa dicapai searah panah dari titik awal. Mengganti titik awal mengosongkan tujuan yang tidak lagi terjangkau.
 
-Peta hanya menampilkan kartu dan panah aktif yang menyambungkan kedua titik. Cabang langsung dan cabang yang melalui fitur perantara ditampilkan bersamaan; fitur bersama muncul sekali. Tidak ada jalur yang diberi prioritas. Jika ada panah kembali pada bagian peta yang menghubungkan kedua titik, panah itu tetap terlihat tanpa mengulang kartunya.
+Pencarian terbuka sebagai bilah di atas **Feature map**, bukan sebagai popup. Kanvas yang sama menyorot kartu yang terlibat, meredupkan kartu lain, dan hanya menggambar panah yang menyambungkan kedua titik. Cabang langsung dan cabang yang melalui fitur perantara ditampilkan bersamaan; tidak ada jalur yang diberi prioritas. Halaman yang diperlukan dibuka selama sorotan, dan tombol **Paskan ke layar** memusatkan jalur. Menutup pencarian mengembalikan tampilan peta biasa. Di HP, kanvas yang bisa digeser dan dizoom tampil selama Cari Jalur terbuka.
 
-Pencarian memakai relasi `WORKFLOW` secara bawaan. **Sertakan dependensi** menambahkan tipe lain sebagai garis putus-putus. **Rincian sambungan** menampilkan arah, tipe, dan kondisi yang sudah tercatat. Pencarian tidak mengevaluasi kondisi sebagai benar atau salah dan tidak menyimpulkan bahwa suatu fitur boleh dilewati.
+Pencarian memakai relasi `WORKFLOW` secara bawaan. **Sertakan dependensi** menambahkan tipe lain sebagai garis putus-putus. Pada desktop, klik panah untuk melihat detail relasi yang sudah tercatat di Inspector. Pencarian tidak mengevaluasi kondisi sebagai benar atau salah dan tidak menyimpulkan bahwa suatu fitur boleh dilewati.
 
 Fitur ini adalah tampilan baca atas proyek aktif. Tidak ada entitas flow, perubahan snapshot, migrasi, atau penyimpanan waktu memilih titik.
