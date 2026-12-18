@@ -6,10 +6,15 @@ function peta_fixture_call(array $settings, array $target, string $stage, array 
     if ($stage === 'test') return ['ok'=>true];
     if (str_contains($payload['query'], 'invalid-json')) return peta_ai_decode('invalid json', $settings['apiKey']);
     if (str_contains($payload['query'], 'timeout-fixture')) throw new PetaAiError(504, 'timeout', 'Provider AI terlalu lama merespons. Coba lagi nanti.');
-    if ($stage === 'select') return ['seeds'=>str_contains($payload['query'], 'xyzabc') ? [] : ['F-001','F-003']];
+    if ($stage !== 'interpret') throw peta_ai_bad_output();
+    if ($payload['query'] === 'xyzabc') return ['intent'=>'feature','answer'=>null,'candidates'=>[],'related'=>[],'suggestions'=>[]];
+    if ($payload['query'] === 'flow register salon') return ['intent'=>'flow','answer'=>null,
+        'candidates'=>[['entry'=>'F-006','goals'=>['F-013'],'title'=>'Registrasi salon']], 'related'=>['F-003'],
+        'suggestions'=>[['sourceId'=>'F-013','targetId'=>'F-003','reason'=>'Perlu ditinjau.', 'confidence'=>'low']]];
     $deps = array_column($payload['dependencies'], 'id');
     return [
-        'answer'=>['text'=>'{{F-002}} diperbarui setelah {{F-001}}.', 'evidence'=>[$deps[0] ?? 'missing']],
+        'intent'=>'effect',
+        'answer'=>['text'=>'{{F-002}} diperbarui setelah {{F-001}}.', 'evidence'=>[in_array('D-1', $deps, true) ? 'D-1' : 'missing']],
         'candidates'=>[
             ['entry'=>'F-001','ids'=>['F-002','F-001','F-003','F-005'], 'title'=>'Pembaruan skor', 'confidence'=>'high', 'reason'=>'{{F-001}} paling dekat dengan pertanyaan.',
                 'narrative'=>'{{F-002}} terlihat setelah perubahan.', 'explanations'=>['F-002'=>'{{F-002}} menampilkan nilai terbaru.']],

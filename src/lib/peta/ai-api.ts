@@ -1,6 +1,7 @@
 import type { DepType, Impact, TestStatus } from "./types";
 
 export type AiConfidence = "tinggi" | "sedang" | "rendah";
+type RelationNotes = Partial<Record<"trigger" | "condition" | "expected", string>>;
 export type AiRelation = { id: string; sourceId: string; targetId: string; type: DepType };
 export type AiSuggestion = Pick<AiRelation, "sourceId" | "targetId"> & {
   reason: string;
@@ -35,7 +36,10 @@ export type AiCandidate = AiLiveDetails & {
   outcomes: string[];
   returns: string[];
   explanations: Record<string, string>;
-  relations: AiRelation[];
+  complete?: boolean;
+  missingGoals?: string[];
+  bounded?: boolean;
+  relations: (AiRelation & { notes?: RelationNotes })[];
   summary: {
     text: string;
     entry: string | null;
@@ -48,11 +52,12 @@ export type AiSearchResult = {
   projectId: number;
   graphVersion: number;
   cacheHit: boolean;
+  intent?: "flow" | "effect" | "feature";
   status: "ditemukan" | "sebagian" | "tidak_ditemukan";
   answer: {
     text: string;
     evidence: (AiRelation & {
-      notes: Partial<Record<"trigger" | "condition" | "expected", string>>;
+      notes: RelationNotes;
     })[];
   } | null;
   candidates: AiCandidate[];

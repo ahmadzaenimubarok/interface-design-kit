@@ -13,6 +13,7 @@ it("requires confirmation in the inspector and preserves history in a single ver
   const request = vi.fn(
     async (_path: string, _options: RequestInit) => new Response(JSON.stringify({ version: 12 })),
   );
+  const writes = () => request.mock.calls.filter(([, options]) => options?.method === "PUT");
   vi.stubGlobal("fetch", request);
   const { container } = render(
     <App
@@ -32,17 +33,17 @@ it("requires confirmation in the inspector and preserves history in a single ver
   fireEvent.click(detail.getByRole("button", { name: "Hapus fitur" }));
   let dialog = within(screen.getByRole("alertdialog"));
   expect(dialog.getByText(`${source.id} · ${source.name}`)).toBeVisible();
-  expect(request).not.toHaveBeenCalled();
+  expect(writes()).toHaveLength(0);
   fireEvent.click(dialog.getByRole("button", { name: "Batal" }));
-  expect(request).not.toHaveBeenCalled();
+  expect(writes()).toHaveLength(0);
   expect(canvas.getByRole("button", { name: cardName })).toBeInTheDocument();
   fireEvent.click(detail.getByRole("button", { name: "Hapus fitur" }));
   dialog = within(screen.getByRole("alertdialog"));
   fireEvent.click(dialog.getByRole("button", { name: "Hapus fitur" }));
   expect(await screen.findByText("Tersimpan")).toBeVisible();
   expect(canvas.queryByRole("button", { name: cardName })).not.toBeInTheDocument();
-  expect(request).toHaveBeenCalledTimes(1);
-  const [path, options] = request.mock.calls[0]!;
+  expect(writes()).toHaveLength(1);
+  const [path, options] = writes()[0]!;
   expect([path, options.method]).toEqual(["/api/projects/8", "PUT"]);
   const payload = JSON.parse(String(options.body));
   expect(payload.version).toBe(11);

@@ -81,7 +81,7 @@ if (!function_exists('peta_ai_compose')) throw new RuntimeException('Missing bou
 $payloads = [];
 $fixture = static function (string $stage, array $payload) use (&$payloads, $raw): array {
     $payloads[$stage] = $payload;
-    return $stage === 'select' ? ['seeds'=>['A','E','X']] : $raw + ['related'=>[], 'gap'=>'invented', 'results'=>['fake']];
+    return array_replace($raw, ['intent'=>'effect', 'related'=>[], 'gap'=>'invented', 'results'=>['fake']]);
 };
 $snapshot['results'] = [
     ['runId'=>'r', 'featureId'=>'B', 'status'=>'Lulus', 'note'=>'PRIVATE_RESULT'],
@@ -90,10 +90,10 @@ $snapshot['results'] = [
 $snapshot['impacts'] = [['id'=>'I', 'runId'=>'r','sourceFeatureId'=>'A','targetFeatureId'=>'B','status'=>'Perlu diuji ulang','priority'=>'High','path'=>['AB']]];
 $snapshot['deps'][0]['conditionKnown']=false;
 $cache=peta_ai_compose($snapshot, '  Kapan stok berkurang? ', $fixture);
-eq(['select','compose'],array_keys($payloads));
-eq('  Kapan stok berkurang? ',$payloads['select']['query']);
-eq(['id','name','page'],array_keys($payloads['select']['features'][0]));
-eq(['id','sourceId','targetId','type','trigger','condition','expected'],array_keys($payloads['compose']['dependencies'][0]));
+eq(['interpret'],array_keys($payloads));
+eq('  Kapan stok berkurang? ',$payloads['interpret']['query']);
+eq(['id','name','page'],array_keys($payloads['interpret']['features'][0]));
+eq(['id','sourceId','targetId','type','trigger','condition','expected'],array_keys($payloads['interpret']['dependencies'][0]));
 foreach (['PRIVATE_RESULT','conditionKnown','activeRunId','Perlu diuji ulang'] as $data) eq(false,str_contains(json_encode($payloads),$data));
 eq(false,isset($cache['gap'])); eq(false,isset($cache['results']));
 $live=peta_ai_live($cache,$snapshot);
@@ -109,3 +109,89 @@ eq('Terblokir',$live['candidates'][0]['testStatuses']['B']);
 eq([],$live['candidates'][0]['regression']);
 eq(['A','D','B','C','E'],$live['candidates'][0]['gaps']['unverified']);
 echo "AI allowed payload, live evidence, gaps and cache hydration passed\n";
+
+// Two domains share generic labels; only the dependency notes carry the effect vocabulary.
+$domains = ['pages'=>[['id'=>'P1','name'=>'Keanggotaan koperasi'],['id'=>'P2','name'=>'Pendaftaran acara']],
+    'features'=>[], 'deps'=>[], 'activeRunId'=>'r', 'results'=>[], 'impacts'=>[]];
+foreach (['K1'=>['P1','Buka formulir'], 'K2'=>['P1','Kirim data'], 'K3'=>['P1','Periksa berkas'],
+    'K4'=>['P1','Keputusan'], 'K5'=>['P1','Dasbor'], 'K6'=>['P1','Verifikasi manual'],
+    'E1'=>['P2','Buka formulir'], 'E2'=>['P2','Kirim data'], 'E3'=>['P2','Dasbor']] as $id=>[$pageId,$name]) {
+    $domains['features'][] = compact('id','pageId','name');
+}
+$domains['deps'] = [dep('DK12','K1','K2'), dep('DK23','K2','K3'), dep('DK34','K3','K4'),
+    dep('DK45','K4','K5','Plafon pinjaman terbuka.' ) + [], dep('DK36','K3','K6'), dep('DK65','K6','K5'),
+    dep('DE12','E1','E2'), dep('DE23','E2','E3'), dep('DISABLED','E2','K5','Plafon pinjaman',false)];
+$domains['deps'][3]['trigger'] = 'Petugas mengetuk setujui.';
+$domains['deps'][3]['condition'] = 'Jika agunan tercatat.';
+$domains['deps'][3]['private'] = 'PRIVATE_DEP';
+for ($i = 0; $i < 100; $i++) $domains['features'][] = ['id'=>'J'.$i,'pageId'=>'P2','name'=>'Buka formulir'];
+$context = null;
+peta_ai_compose($domains, 'Kapan plafon pinjaman terbuka kalau agunan tercatat?',
+    static function ($stage, $payload) use (&$context) {
+        $context = $payload;
+        return ['seeds'=>[], 'intent'=>'effect', 'candidates'=>[], 'related'=>[], 'suggestions'=>[]];
+    });
+eq('DK45', $context['dependencies'][0]['id'] ?? null);
+eq('Petugas mengetuk setujui.', $context['dependencies'][0]['trigger']);
+eq('Jika agunan tercatat.', $context['dependencies'][0]['condition']);
+eq('Plafon pinjaman terbuka.', $context['dependencies'][0]['expected']);
+eq(true, count($context['features']) <= 40);
+eq(false, str_contains(json_encode($context), 'PRIVATE_DEP'));
+eq(false, str_contains(json_encode($context), 'DISABLED'));
+echo "Bounded note-first retrieval passed\n";
+
+$calls = 0;
+$route = peta_ai_compose($domains, 'Gimana urutan jadi anggota koperasi?', static function ($stage, $payload) use (&$calls) {
+    $calls++;
+    return ['intent'=>'flow','seeds'=>[], 'answer'=>null, 'related'=>[], 'suggestions'=>[],
+        'candidates'=>[['entry'=>'K1','goals'=>['K5'],'title'=>'Gabung koperasi','confidence'=>'high']]];
+});
+eq('ditemukan', $route['status']);
+eq(1, $calls);
+eq([['K1'],['K2'],['K3'],['K4','K6'],['K5']], $route['candidates'][0]['levels']);
+eq(['DK12','DK23','DK34','DK36','DK45','DK65'], $route['candidates'][0]['edges']);
+eq(['K5'], $route['candidates'][0]['outcomes']);
+echo "Anchor-only reconstruction of long branched flow passed\n";
+
+$domains['deps'][] = dep('DK32','K3','K2');
+$domains['deps'][] = dep('AFTER','K5','E3');
+$ask = static fn($goals, $other = []) => peta_ai_live(peta_ai_compose($domains, 'alur anggota koperasi',
+    static fn() => ['intent'=>'flow','answer'=>null,'related'=>[],'suggestions'=>[],
+        'candidates'=>[['entry'=>'K1','goals'=>$goals], ...$other]]), $domains);
+$complete = $ask(['K5']);
+eq(['DK32'], $complete['candidates'][0]['returns']);
+eq(false, in_array('AFTER', $complete['candidates'][0]['edges'], true));
+eq('Jika agunan tercatat.', array_column($complete['candidates'][0]['relations'], 'notes', 'id')['DK45']['condition']);
+$partial = $ask(['E1']);
+eq('sebagian', $partial['status']);
+eq(['E1'], $partial['candidates'][0]['missingGoals']);
+eq([], $partial['candidates'][0]['outcomes']);
+eq(true, in_array('DK12', $partial['candidates'][0]['edges'], true));
+$ambiguous = $ask(['K5'], [['entry'=>'E1','goals'=>['E3']]]);
+eq('sebagian', $ambiguous['status']);
+eq(2, count($ambiguous['candidates']));
+echo "Cycle, goal boundary, graph notes, partial and ambiguous flow passed\n";
+
+function trace_fixture(int $length): array {
+    $map = ['pages'=>[['id'=>'p','name'=>'Provisioning']], 'features'=>[], 'deps'=>[],
+        'activeRunId'=>'r', 'results'=>[], 'impacts'=>[]];
+    for ($i = 0; $i < $length; $i++) {
+        $map['features'][] = ['id'=>"NODE-$i", 'pageId'=>'p',
+            'name'=>$i === 0 ? 'Request intake' : ($i === $length - 1 ? 'Workspace ready' : 'Intermediate step')];
+        if ($i) $map['deps'][] = dep("DEP-$i", 'NODE-'.($i-1), "NODE-$i");
+    }
+    return peta_ai_compose($map, 'route from request intake to workspace ready', static function ($stage, $context) use ($length) {
+        eq(true, count($context['features']) < $length);
+        return ['intent'=>'flow', 'answer'=>null, 'candidates'=>[['entry'=>'NODE-0', 'goals'=>['NODE-'.($length - 1)]]],
+            'related'=>[], 'suggestions'=>[]];
+    });
+}
+$long = trace_fixture(54);
+eq('ditemukan', $long['status']);
+eq(54, count($long['candidates'][0]['levels']));
+$limited = trace_fixture(67);
+eq('sebagian', $limited['status']);
+eq(true, $limited['candidates'][0]['bounded']);
+eq(64, count($limited['candidates'][0]['levels']));
+eq(['NODE-66'], $limited['candidates'][0]['missingGoals']);
+echo "Server traverses beyond provider context and stops at the node budget\n";

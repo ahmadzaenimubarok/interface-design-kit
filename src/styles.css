@@ -210,6 +210,18 @@
   animation: impact-dash 1.1s linear infinite;
 }
 
+.peta-ai-flow-motion {
+  pointer-events: none;
+  opacity: 0;
+  stroke-dasharray: 4 12;
+  animation: peta-ai-direction 900ms ease-out;
+}
+
+@keyframes peta-ai-direction {
+  from { opacity: 0.85; stroke-dashoffset: 32; }
+  to { opacity: 0; stroke-dashoffset: 0; }
+}
+
 @keyframes impact-dash {
   to {
     stroke-dashoffset: -26;
@@ -217,7 +229,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .impact-flow {
+  .impact-flow,
+  .peta-ai-flow-motion {
     animation: none;
   }
 }

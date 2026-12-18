@@ -32,6 +32,13 @@ def project(client, title, extra=False):
     if extra:
         state['features'].append(dict(id='F-005', name='Impor skor', pageId='P-001', criticality='Low'))
         state['deps'].append(dict(state['deps'][0], id='D-2', sourceId='F-005', type='EVENT', conditionKnown=True))
+        for i, name in enumerate(('Registrasi salon','Kirim OTP','Verifikasi OTP','Pilih paket',
+                                  'Onboarding Pro','Onboarding Scale','Lewati panggilan','Kalender salon'), start=6):
+            state['features'].append(dict(id=f'F-{i:03}', name=name, pageId='P-003' if i < 10 else 'P-002', criticality='Medium'))
+        for a,b,condition in [(6,7,''),(7,8,''),(8,9,''),(9,10,'Paket Pro'),(9,11,'Paket Scale'),
+                              (9,12,'Pengguna memilih lewati panggilan'),(10,13,''),(11,13,''),(12,13,'')]:
+            state['deps'].append(dict(id=f'DEP-{a}-{b}', sourceId=f'F-{a:03}', targetId=f'F-{b:03}', type='WORKFLOW',
+                                      trigger='', condition=condition, expected='', conditionKnown=True, criticality='Medium', active=True))
     client.http(f'/api/projects/{id}', 'PUT', dict(version=current['version'], state=state))
     return id
 
@@ -71,7 +78,7 @@ def verify_api(d, client):
     assert 'apiKey' not in first and fixture_key not in json.dumps(first) and 'provider' not in first
     calls = d/'ai/calls.jsonl'
     captured = [json.loads(line) for line in calls.read_text().splitlines()]
-    assert [row[0] for row in captured]==['test','select','compose']
+    assert [row[0] for row in captured]==['test','interpret']
     assert all(row[1]['query']==body['query'] for row in captured[1:])
     assert all(s not in calls.read_text() for s in ['Riwayat fixture','conditionKnown','activeRunId','Lulus','impact'])
     assert db_rows(d,'projects')==consistent and db_rows(d,'mcp_drafts')==drafts and client.get(id)==saved
@@ -105,7 +112,7 @@ def verify_api(d, client):
     assert revised['graphVersion']>first['graphVersion'] and revised['cacheHit'] is False
     assert first['graphVersion']!=revised['graphVersion'] and len(db_rows(d,'ai_search_cache').splitlines())==2
     assert db_rows(d,'projects')==edit and db_rows(d,'mcp_drafts')==drafts
-    print('PHP HTTP + MariaDB: session/header, masked settings/test, two calls, cache/rotation/current status, budget, sanitized errors, graph invalidation, no snapshot/version/draft writes.')
+    print('PHP HTTP + MariaDB: session/header, masked settings/test, single interpretation, cache/rotation/current status, budget, sanitized errors, graph invalidation, no snapshot/version/draft writes.')
 
 
 def verify_assets(client):
@@ -174,6 +181,20 @@ def browser_check(b, d, client, id, width):
     b.c('Input.insertText',text='xyzabc')
     b.click('button[aria-label="Cari dengan AI"]')
     b.expect(f'{rendered}?.innerText.includes("Tidak ditemukan") && !{canvas}.querySelector("[data-flow-node], .opacity-30")')
+    b.click(field)
+    b.c('Input.dispatchKeyEvent',type='keyDown',key='a',code='KeyA',windowsVirtualKeyCode=65,modifiers=2)
+    b.c('Input.dispatchKeyEvent',type='keyUp',key='a',code='KeyA',windowsVirtualKeyCode=65,modifiers=2)
+    b.c('Input.insertText',text='flow register salon')
+    b.click('button[aria-label="Cari dengan AI"]')
+    b.expect(f'{rendered}?.innerText.includes("Jalur tercatat di peta") && {rendered}.innerText.includes("DEP-9-12") && {rendered}.innerText.includes("Pengguna memilih lewati panggilan")')
+    b.expect(f'{canvas}.querySelectorAll("[data-ai-flow-motion]").length===9 && {canvas}.querySelector("[data-flow-edge=DEP-9-12] path").getAttribute("marker-end").includes("arrow")')
+    b.expect(f'getComputedStyle({canvas}.querySelector("[data-ai-flow-motion]")).animationName!=="none" && getComputedStyle({canvas}.querySelector("[data-ai-suggestion]")).animationName==="none"')
+    b.c('Emulation.setEmulatedMedia', features=[dict(name='prefers-reduced-motion',value='reduce')])
+    b.expect(f'getComputedStyle({canvas}.querySelector("[data-ai-flow-motion]")).animationName==="none"')
+    b.c('Emulation.setEmulatedMedia', features=[])
+    if os.environ.get('PETA_QA_SCREENSHOTS'):
+        shot=b.c('Page.captureScreenshot',format='png')['data']
+        (path/f'ai-flow-{surface}.png').write_bytes(base64.b64decode(shot))
     b.click('nav[aria-label=Mode] a','Impact'); b.expect(f'!{rendered} && !document.querySelector({json.dumps(field)})')
     b.click('nav[aria-label=Mode] a','Feature map'); b.expect('!!document.querySelector(\'input[aria-label="Cari fitur"]\') && !document.querySelector("[data-ai-results]")')
     b.click('button[aria-label="Pengaturan AI"]')

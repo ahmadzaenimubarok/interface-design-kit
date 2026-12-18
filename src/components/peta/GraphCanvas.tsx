@@ -519,6 +519,19 @@ export function GraphCanvas({
                   className={isImpact ? "impact-flow" : undefined}
                   markerEnd={`url(#${markers}-arrow-${isImpact || flowDep ? "impact" : "dep"})`}
                 />
+                {flow?.directedMotion?.has(d.id) && on && (
+                  <path
+                    key={flow.key}
+                    data-ai-flow-motion
+                    aria-hidden="true"
+                    d={g.d}
+                    pathLength={100}
+                    fill="none"
+                    stroke="var(--dep)"
+                    strokeWidth={5}
+                    className="peta-ai-flow-motion"
+                  />
+                )}
                 <path
                   d={g.d}
                   data-nopan
@@ -534,7 +547,7 @@ export function GraphCanvas({
                 >
                   <title>{`${d.id} · ${d.type}`}</title>
                 </path>
-                {on && !dim && (
+                {on && !dim && !flow?.directedMotion && (
                   <g transform={`translate(${g.mx}, ${g.my})`}>
                     <rect
                       x={-34}

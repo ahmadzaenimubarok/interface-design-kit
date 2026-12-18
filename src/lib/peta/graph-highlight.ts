@@ -10,6 +10,7 @@ export type GraphHighlight = {
   pages: ReadonlySet<string>;
   tags: ReadonlyMap<string, HighlightTag>;
   emphasisPages?: ReadonlySet<string>;
+  directedMotion?: ReadonlySet<string>;
   suggestions?: readonly AiSuggestion[];
 };
 
@@ -66,6 +67,7 @@ export function aiHighlight(
     pages,
     tags,
     emphasisPages,
+    ...(result.intent === "flow" && { directedMotion: new Set(c?.edges) }),
     suggestions: visibleSuggestions,
   };
 }

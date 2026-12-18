@@ -169,6 +169,19 @@ export function AiInspector({
       {name(id)}
     </button>
   );
+  const notes = { trigger: "Trigger", condition: "Kondisi", expected: "Ekspektasi" } as const;
+  const relationNotes = (values: NonNullable<AiCandidate["relations"][number]["notes"]>) => (
+    <dl className="mt-1 grid gap-1 text-xs">
+      {(Object.keys(notes) as (keyof typeof notes)[]).map((field) =>
+        values[field] ? (
+          <div key={field}>
+            <dt className="inline font-medium text-muted-foreground">{notes[field]}: </dt>
+            <dd className="inline whitespace-pre-wrap wrap-anywhere">{values[field]}</dd>
+          </div>
+        ) : null,
+      )}
+    </dl>
+  );
   const nodeRows = (ids: string[], list: "steps" | "incoming" | "related") =>
     ids.map((id) => {
       const c = candidate;
@@ -189,25 +202,24 @@ export function AiInspector({
             {details.testStatuses[id] && <TestLabel status={details.testStatuses[id]} />}
           </div>
           {(before.length > 0 || back.length > 0) && (
-            <div className="mb-1 flex flex-wrap items-center gap-1.5">
-              {[...new Set(before.map((r) => r.type))].map((type) => (
-                <TypeTag key={type} type={type} />
+            <ul className="mb-2 grid gap-2">
+              {[...before, ...back].map((r) => (
+                <li key={r.id} data-ai-relation={r.id}>
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <TypeTag type={r.type} /> <span className="font-mono wrap-anywhere">{r.id}</span>
+                    {r.targetId === id && !c?.returns.includes(r.id)
+                      ? `Dari ${name(r.sourceId)}`
+                      : `Kembali ke ${name(r.targetId)}`}
+                  </p>
+                  {r.notes && relationNotes(r.notes)}
+                </li>
               ))}
-              {back.map((r) => (
-                <span
-                  key={r.id}
-                  className="inline-flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
-                >
-                  <TypeTag type={r.type} /> Kembali ke {name(r.targetId)}
-                </span>
-              ))}
-            </div>
+            </ul>
           )}
           <ModelText>{c?.explanations[id] ?? ""}</ModelText>
         </li>
       );
     });
-  const notes = { trigger: "Trigger", condition: "Kondisi", expected: "Ekspektasi" } as const;
   const gapGroups = [
     ["Belum diuji", details.gaps.untested],
     [
@@ -270,23 +282,24 @@ export function AiInspector({
                     <TypeTag type={item.type} /> {name(item.sourceId)}{" "}
                     <ArrowRight aria-label="ke" className="size-3.5" /> {name(item.targetId)}
                   </p>
-                  <dl className="mt-1.5 grid gap-1.5 text-xs">
-                    {(Object.keys(notes) as (keyof typeof notes)[]).flatMap((field) =>
-                      item.notes[field]
-                        ? [
-                            <div key={field}>
-                              <dt className="font-medium text-muted-foreground">{notes[field]}</dt>
-                              <dd className="whitespace-pre-wrap wrap-anywhere">
-                                {item.notes[field]}
-                              </dd>
-                            </div>,
-                          ]
-                        : [],
-                    )}
-                  </dl>
+                  <p className="mt-1 font-mono text-xs wrap-anywhere text-muted-foreground">{item.id}</p>
+                  {relationNotes(item.notes)}
                 </li>
               ))}
             </ul>
+          </>
+        ) : result.intent === "flow" && result.status !== "tidak_ditemukan" ? (
+          <>
+            <h3 className="text-sm font-bold">
+              {result.candidates.length > 1
+                ? "Ada beberapa kemungkinan jalur"
+                : candidate?.complete
+                  ? "Jalur tercatat di peta"
+                  : "Jalur belum lengkap"}
+            </h3>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Urutan mengikuti relasi aktif. Kondisi cabang dicatat, bukan dievaluasi.
+            </p>
           </>
         ) : result.status === "sebagian" ? (
           <>
@@ -324,7 +337,7 @@ export function AiInspector({
                   </span>
                   <span className="text-xs text-muted-foreground">
                     Dibuat AI · Keyakinan {c.confidence}
-                    {result.status === "sebagian" && " · Inferensi"}
+                    {result.status === "sebagian" && result.intent !== "flow" && " · Inferensi"}
                   </span>
                   {c.reason && (
                     <span className="wrap-anywhere text-xs leading-relaxed text-muted-foreground">
@@ -355,6 +368,11 @@ export function AiInspector({
                 </>
               )}
             </dl>
+          )}
+          {!!candidate.missingGoals?.length && (
+            <p className="text-xs wrap-anywhere text-muted-foreground">
+              Belum tercapai: {candidate.missingGoals.map(name).join(", ")}.
+            </p>
           )}
           <ModelText>{candidate.narrative}</ModelText>
         </Section>
