@@ -226,3 +226,32 @@ foreach ([['entry'=>'FORM','goals'=>['SETUP','END']], ['entry'=>'HOME','goals'=>
     eq(['END'], $flow['levels'][count($flow['levels']) - 1]);
 }
 echo "Journey: recover action entry, keep intermediate checkpoints and verified branches without shortcuts\n";
+
+// The first response confuses a dead-end block with a required checkpoint. The server must
+// look outward at the saved graph before asking the model to confirm the journey's scope.
+$journey['features'][] = ['id'=>'BLOCK','name'=>'Show verification error','pageId'=>'P'];
+$journey['deps'][] = dep('DEP-BLOCK','OTP','BLOCK','Verification fails; form submission is blocked');
+for ($i=0;$i<60;$i++) $journey['features'][] = ['id'=>'NOISE-'.$i,'name'=>'Enroll workshop archive','pageId'=>'P'];
+$stages = [];
+$adaptive = peta_ai_compose($journey,'flow enroll workshop',static function ($stage,$context) use (&$stages) {
+    $stages[]=$stage;
+    $c=['entry'=>'HOME','startEdge'=>'DEP-ENROLL','goals'=>['FORM'],'via'=>['BLOCK']];
+    if ($stage==='refine_flow') {
+        $ids=array_column($context['dependencies'],'id');
+        foreach (['CREATE','LOAD','CALENDAR','DEP-BLOCK'] as $id) eq(true,in_array($id,$ids,true));
+        eq(false,str_contains(json_encode($context),'conditionKnown'));
+        eq(false,str_contains(json_encode($context),'activeRunId'));
+        $c['goals']=['END']; $c['via']=['BLOCK','DETAIL']; $c['milestones']=['FORM'];
+        $c['branchKinds']=['DEP-BLOCK'=>'blocked','RETRY'=>'recovery','PRO'=>'choice','LOGIN'=>'blocked'];
+    }
+    return ['intent'=>'flow','related'=>[],'suggestions'=>[],'candidates'=>[$c]];
+});
+eq(['interpret','refine_flow'],$stages);
+eq('ditemukan',$adaptive['status']);
+$flow=$adaptive['candidates'][0];
+eq(['END'],$flow['outcomes']); eq(['FORM'],$flow['milestones']);
+eq(false,in_array('DEP-BLOCK',$flow['edges'],true));
+eq(['DEP-BLOCK'=>'blocked','RETRY'=>'recovery'],$flow['sideBranches']);
+$liveFlow=peta_ai_live($adaptive,$journey)['candidates'][0];
+eq('Verification fails; form submission is blocked',array_column($liveFlow['branchRelations'],'notes','id')['DEP-BLOCK']['expected']);
+echo "Incomplete context expands along real edges; blocked checkpoint stays a separate branch\n";

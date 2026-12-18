@@ -35,7 +35,8 @@ def project(client, title, extra=False):
         for i, name in enumerate(('Registrasi salon','Kirim OTP','Verifikasi OTP','Pilih paket',
                                   'Onboarding Pro','Onboarding Scale','Lewati panggilan','Kalender salon'), start=6):
             state['features'].append(dict(id=f'F-{i:03}', name=name, pageId='P-003' if i < 10 else 'P-002', criticality='Medium'))
-        for a,b,condition in [(6,7,''),(7,8,''),(8,9,''),(9,10,'Paket Pro'),(9,11,'Paket Scale'),
+        state['features'].append(dict(id='F-014', name='Tampilkan galat OTP', pageId='P-003', criticality='Medium'))
+        for a,b,condition in [(6,7,''),(7,8,''),(8,9,''),(7,14,'Kode OTP tidak valid'),(9,10,'Paket Pro'),(9,11,'Paket Scale'),
                               (9,12,'Pengguna memilih lewati panggilan'),(10,13,''),(11,13,''),(12,13,''),(6,13,'Profil yang sudah lengkap'),(9,13,'Tahap sudah selesai')]:
             state['deps'].append(dict(id=f'DEP-{a}-{b}', sourceId=f'F-{a:03}', targetId=f'F-{b:03}', type='WORKFLOW',
                                       trigger='Mulai register salon dan minta OTP' if (a,b)==(6,7) else '',
@@ -189,6 +190,10 @@ def browser_check(b, d, client, id, width):
     b.click('button[aria-label="Cari dengan AI"]')
     b.expect(f'{rendered}?.innerText.includes("Jalur tercatat di peta") && {rendered}.innerText.includes("DEP-9-12") && {rendered}.innerText.includes("Pengguna memilih lewati panggilan")')
     b.expect(f'!{canvas}.querySelector("[data-flow-edge=DEP-6-13], [data-flow-edge=DEP-9-13]") && {canvas}.querySelector("[data-flow-node=F-006]").textContent.includes("Awal")')
+    b.expect(f'{rendered}.innerText.includes("Tonggak") && {rendered}.querySelector("[data-ai-branch=DEP-7-14]").innerText.includes("Kode OTP tidak valid")')
+    b.expect(f'!!{canvas}.querySelector("[data-ai-branch-edge=DEP-7-14]") && !{canvas}.querySelector("[data-ai-branch-edge=DEP-7-14] [data-ai-flow-motion]")')
+    calls = [json.loads(line) for line in (d/'ai/calls.jsonl').read_text().splitlines()]
+    assert [row[0] for row in calls[-2:]] == ['interpret','refine_flow']
     b.expect(f'{canvas}.querySelectorAll("[data-ai-flow-motion]").length===9 && {canvas}.querySelector("[data-flow-edge=DEP-9-12] path").getAttribute("marker-end").includes("arrow")')
     b.expect(f'getComputedStyle({canvas}.querySelector("[data-ai-flow-motion]")).animationName!=="none" && getComputedStyle({canvas}.querySelector("[data-ai-suggestion]")).animationName==="none"')
     b.c('Emulation.setEmulatedMedia', features=[dict(name='prefers-reduced-motion',value='reduce')])

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   suggestionKey,
+  type AiBranchKind,
   type AiCandidate,
   type AiLiveDetails,
   type AiSearchResult,
@@ -116,6 +117,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const branchLabel: Record<AiBranchKind, string> = {
+  blocked: "Validasi / blokir",
+  recovery: "Pemulihan / coba lagi",
+  choice: "Pilihan",
+  other: "Cabang lain",
+};
+
 function ModelText({ children }: { children: string }) {
   if (!children) return null;
   return (
@@ -192,7 +200,7 @@ export function AiInspector({
             )
           : [];
       const back =
-        list === "steps"
+        list === "steps" && result.intent !== "flow"
           ? (c?.relations ?? []).filter((r) => r.sourceId === id && c?.returns.includes(r.id))
           : [];
       return (
@@ -211,6 +219,9 @@ export function AiInspector({
                       ? `Dari ${name(r.sourceId)}`
                       : `Kembali ke ${name(r.targetId)}`}
                   </p>
+                  {c?.edgeKinds?.[r.id] && (
+                    <p className="text-xs font-medium text-muted-foreground">{branchLabel[c.edgeKinds[r.id]!]}</p>
+                  )}
                   {r.notes && relationNotes(r.notes)}
                 </li>
               ))}
@@ -357,6 +368,12 @@ export function AiInspector({
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
               <dt className="text-muted-foreground">Titik awal</dt>
               <dd className="wrap-anywhere font-medium">{candidate.summary.entry}</dd>
+              {!!candidate.milestones?.length && (
+                <>
+                  <dt className="text-muted-foreground">Tonggak</dt>
+                  <dd className="wrap-anywhere font-medium">{candidate.milestones.map(name).join(", ")}</dd>
+                </>
+              )}
               {candidate.summary.steps > 0 && (
                 <>
                   <dt className="text-muted-foreground">Outcome</dt>
@@ -391,6 +408,26 @@ export function AiInspector({
               </li>
             ))}
           </ol>
+        </Section>
+      )}
+      {!!candidate?.branchRelations?.length && (
+        <Section title="Cabang di luar alur utama">
+          <p className="text-xs text-muted-foreground">
+            Relasi ini tercatat di peta, tapi bukan langkah wajib untuk mencapai tujuan.
+          </p>
+          <ul className="divide-y divide-border rounded-md border border-border">
+            {candidate.branchRelations.map((r) => (
+              <li key={r.id} data-ai-branch={r.id} className="p-2.5">
+                <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                  <TypeTag type={r.type} /> <span className="font-mono wrap-anywhere">{r.id}</span>
+                  <span>{branchLabel[r.kind]}</span>
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">Dari {name(r.sourceId)}</p>
+                {shortLink(r.targetId)}
+                {relationNotes(r.notes)}
+              </li>
+            ))}
+          </ul>
         </Section>
       )}
       {!!candidate?.incoming.length && (

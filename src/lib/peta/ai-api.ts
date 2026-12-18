@@ -1,6 +1,7 @@
 import type { DepType, Impact, TestStatus } from "./types";
 
 export type AiConfidence = "tinggi" | "sedang" | "rendah";
+export type AiBranchKind = "blocked" | "recovery" | "choice" | "other";
 type RelationNotes = Partial<Record<"trigger" | "condition" | "expected", string>>;
 export type AiRelation = { id: string; sourceId: string; targetId: string; type: DepType };
 export type AiSuggestion = Pick<AiRelation, "sourceId" | "targetId"> & {
@@ -38,6 +39,9 @@ export type AiCandidate = AiLiveDetails & {
   explanations: Record<string, string>;
   complete?: boolean;
   missingGoals?: string[];
+  milestones?: string[];
+  edgeKinds?: Record<string, AiBranchKind>;
+  branchRelations?: (AiRelation & { kind: AiBranchKind; notes: RelationNotes })[];
   bounded?: boolean;
   relations: (AiRelation & { notes?: RelationNotes })[];
   summary: {

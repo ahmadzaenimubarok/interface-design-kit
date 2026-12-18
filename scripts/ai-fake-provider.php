@@ -6,11 +6,16 @@ function peta_fixture_call(array $settings, array $target, string $stage, array 
     if ($stage === 'test') return ['ok'=>true];
     if (str_contains($payload['query'], 'invalid-json')) return peta_ai_decode('invalid json', $settings['apiKey']);
     if (str_contains($payload['query'], 'timeout-fixture')) throw new PetaAiError(504, 'timeout', 'Provider AI terlalu lama merespons. Coba lagi nanti.');
+    if ($payload['query'] === 'flow register salon') {
+        $candidate = $stage === 'refine_flow'
+            ? ['entry'=>'F-006','startEdge'=>'DEP-6-7','goals'=>['F-009','F-013'], 'via'=>['F-014'],
+                'milestones'=>['F-008'], 'branchKinds'=>['DEP-7-14'=>'blocked']]
+            : ['entry'=>'F-008','goals'=>['F-009'],'via'=>['F-014']];
+        return ['intent'=>'flow','answer'=>null,'candidates'=>[$candidate + ['title'=>'Registrasi salon']],
+            'related'=>['F-003'], 'suggestions'=>[['sourceId'=>'F-013','targetId'=>'F-003','reason'=>'Perlu ditinjau.', 'confidence'=>'low']]];
+    }
     if ($stage !== 'interpret') throw peta_ai_bad_output();
     if ($payload['query'] === 'xyzabc') return ['intent'=>'feature','answer'=>null,'candidates'=>[],'related'=>[],'suggestions'=>[]];
-    if ($payload['query'] === 'flow register salon') return ['intent'=>'flow','answer'=>null,
-        'candidates'=>[['entry'=>'F-008','goals'=>['F-009','F-013'],'title'=>'Registrasi salon']], 'related'=>['F-003'],
-        'suggestions'=>[['sourceId'=>'F-013','targetId'=>'F-003','reason'=>'Perlu ditinjau.', 'confidence'=>'low']]];
     $deps = array_column($payload['dependencies'], 'id');
     return [
         'intent'=>'effect',

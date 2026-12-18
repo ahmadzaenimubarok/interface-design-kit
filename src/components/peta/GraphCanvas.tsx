@@ -506,15 +506,18 @@ export function GraphCanvas({
             const flowDep = flow?.kind === "route" && d.type !== "WORKFLOW";
             const on = hl.edges.has(d.id);
             const dim = hl.active && !on;
+            const branch = flow?.branches?.has(d.id);
             const selected = selection?.kind === "dep" && selection.id === d.id;
             return (
-              <g key={d.id} opacity={dim ? 0.13 : 1} data-flow-edge={flow && on ? d.id : undefined}>
+              <g key={d.id} opacity={dim ? 0.13 : 1}
+                data-flow-edge={flow && on ? d.id : undefined}
+                data-ai-branch-edge={branch ? d.id : undefined}>
                 <path
                   d={g.d}
                   fill="none"
                   stroke={isImpact || flowDep ? "var(--impact)" : "var(--dep)"}
-                  strokeWidth={flow ? 3.2 : isImpact ? 2.4 : on || selected ? 2.2 : 1.5}
-                  strokeOpacity={isImpact || on ? 1 : 0.7}
+                  strokeWidth={branch ? 1.8 : flow ? 3.2 : isImpact ? 2.4 : on || selected ? 2.2 : 1.5}
+                  strokeOpacity={branch ? 0.65 : isImpact || on ? 1 : 0.7}
                   strokeDasharray={flowDep ? "7 5" : undefined}
                   className={isImpact ? "impact-flow" : undefined}
                   markerEnd={`url(#${markers}-arrow-${isImpact || flowDep ? "impact" : "dep"})`}
