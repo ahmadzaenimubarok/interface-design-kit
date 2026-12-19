@@ -265,9 +265,9 @@ export function App({
               onQuery={ai.setQuery}
               pending={ai.pending}
               disabled={aiBlocked}
-              onSubmit={() => {
+              onSubmit={(text) => {
                 resetMapFocus();
-                void ai.run(ai.query);
+                void ai.run(text);
               }}
             />
           }

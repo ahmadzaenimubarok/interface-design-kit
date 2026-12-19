@@ -25,7 +25,7 @@ export function AiQuestion({
   projectId: number;
   query: string;
   onQuery: (value: string) => void;
-  onSubmit: () => void;
+  onSubmit: (text: string) => void;
   disabled: boolean;
   pending: boolean;
 }) {
@@ -35,7 +35,16 @@ export function AiQuestion({
   const [selected, setSelected] = useState(-1);
   const choices = open && !disabled && !pending ? matchingAiQueries(projectId, query) : [];
   const close = () => { setOpen(false); setSelected(-1); };
-  const choose = (text: string) => { onQuery(text); close(); };
+  const submit = (text: string, fromSuggestion = false) => {
+    if (!text.trim() || disabled || pending) return;
+    if (fromSuggestion) onQuery(text);
+    close();
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      field.current?.setSelectionRange(0, 0);
+      field.current?.blur();
+    }
+    onSubmit(text);
+  };
   useEffect(() => {
     field.current?.focus({ preventScroll: true });
   }, []);
@@ -45,13 +54,7 @@ export function AiQuestion({
       className="relative flex min-w-0 flex-1 items-center rounded-lg border border-primary/35 bg-accent/35 focus-within:ring-2 focus-within:ring-ring lg:w-[clamp(12rem,22vw,18rem)] lg:flex-none"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!query.trim() || disabled || pending) return;
-        close();
-        if (window.matchMedia("(max-width: 767px)").matches) {
-          field.current?.setSelectionRange(0, 0);
-          field.current?.blur();
-        }
-        onSubmit();
+        submit(query);
       }}
     >
       <input
@@ -86,7 +89,7 @@ export function AiQuestion({
             setSelected(selected < 0 && offset < 0 ? choices.length - 1 : (selected + offset + choices.length) % choices.length);
           } else if (e.key === "Enter" && choices[selected]) {
             e.preventDefault();
-            choose(choices[selected]);
+            submit(choices[selected], true);
           }
         }}
         maxLength={500}
@@ -111,7 +114,7 @@ export function AiQuestion({
               role="option"
               aria-selected={selected === i}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => choose(text)}
+              onClick={() => submit(text, true)}
               className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm hover:bg-accent aria-selected:bg-accent"
             >
               <History aria-hidden className="size-4 shrink-0 text-muted-foreground" />

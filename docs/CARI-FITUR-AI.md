@@ -4,7 +4,7 @@ Di **Pengaturan AI**, simpan provider, model, tujuan, dan API key, lalu pilih **
 
 Inspector membedakan jawaban yang dilengkapi catatan relasi asli, kecocokan sebagian, dan tidak ditemukan. Adanya catatan bukan jaminan bahwa kesimpulan AI benar. Teks **Dibuat AI** bukan sumber status tes; gunakan label status resmi dari run aktif. **Masuk** bukan langkah dari titik awal; **Terkait** bukan bagian dari flow. Panah putus-putus adalah saran. **Buka relasi** hanya mengisi sumber dan target pada editor yang sudah ada; perubahan baru terjadi jika pemilik menyimpan relasi. **Abaikan** berlaku pada tab dan revisi peta ini. **Hapus hasil** memulihkan viewport; berganti mode menutup hasil. **Jalankan ulang** melewati cache dan memakai kuota.
 
-Saat mengetik di kolom AI, pertanyaan yang pernah berhasil diproses di proyek yang sama dapat muncul di bawah input. Klik saran atau pilih dengan panah dan Enter untuk mengisi input, lalu kirim pertanyaan bila diinginkan. Riwayat ini tersimpan di cookie browser hingga 24 jam per pertanyaan, bukan di database. Mengetik atau memilih saran tidak memanggil AI; cache hasil server tetap terpisah.
+Saat mengetik di kolom AI, pertanyaan yang pernah berhasil diproses di proyek yang sama dapat muncul di bawah input. Klik saran atau pilih dengan panah dan Enter untuk langsung menjalankan pertanyaan lengkap. Mengetik saja tidak mengirim pencarian. Riwayat tersimpan di cookie browser hingga 24 jam per pertanyaan, bukan di database. Pencarian memakai cache hasil server bila masih cocok; jika tidak, pencarian berjalan seperti biasa.
 
 ## Cara kerja dan batas v4
 

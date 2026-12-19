@@ -223,7 +223,7 @@ it("shows no definitive answer or dimming when AI finds no matching features", a
   expect(screen.getByLabelText("Pertanyaan untuk AI")).toHaveFocus();
 });
 
-it("suggests matching cookie history after a remount without a search while typing or selecting", async () => {
+it("submits the full matching cookie query with the keyboard, without searching while typing", async () => {
   const fetcher = setup();
   const app = mount();
   submit(await begin());
@@ -233,9 +233,13 @@ it("suggests matching cookie history after a remount without a search while typi
   const input = await begin();
   fireEvent.change(input, { target: { value: "STOK" } });
   expect(await screen.findByRole("option", { name: "Kapan stok diperbarui?" })).toBeVisible();
+  const searches = () => fetcher.mock.calls.filter(([path]) => path === "/api/ai/search");
+  expect(searches()).toHaveLength(1);
   fireEvent.keyDown(input, { key: "ArrowDown" });
   fireEvent.keyDown(input, { key: "Enter" });
   expect(input).toHaveValue("Kapan stok diperbarui?");
   expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
-  expect(fetcher.mock.calls.filter(([path]) => path === "/api/ai/search")).toHaveLength(1);
+  await waitFor(() => expect(searches()).toHaveLength(2));
+  expect(JSON.parse(String(searches()[1]?.[1]?.body))).toEqual({ projectId: project.id, query: "Kapan stok diperbarui?" });
+  expect(await desktopInspector().findByText("Jawaban langsung")).toBeVisible();
 });

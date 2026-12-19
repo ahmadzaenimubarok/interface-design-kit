@@ -206,8 +206,12 @@ def browser_check(b, d, client, id, width):
     if os.environ.get('PETA_QA_SCREENSHOTS'):
         shot=b.c('Page.captureScreenshot',format='png')['data']
         (path/f'ai-history-{surface}.png').write_bytes(base64.b64decode(shot))
+    b.expect('window.aiCallsBeforeHistory===performance.getEntriesByType("resource").filter(e=>new URL(e.name).pathname==="/api/ai/search").length')
+    model_calls = (d/'ai/calls.jsonl').read_bytes()
     b.click(option)
-    b.expect(f'document.querySelector({json.dumps(field)}).value==="Kapan skor publik diperbarui?" && !document.querySelector({json.dumps(option)}) && window.aiCallsBeforeHistory===performance.getEntriesByType("resource").filter(e=>new URL(e.name).pathname==="/api/ai/search").length')
+    b.expect(f'document.querySelector({json.dumps(field)}).value==="Kapan skor publik diperbarui?" && !document.querySelector({json.dumps(option)}) && {rendered}?.innerText.includes("Dari cache") && {rendered}.innerText.includes("Skor publik mengikuti perubahan.")')
+    b.expect('window.aiCallsBeforeHistory+1===performance.getEntriesByType("resource").filter(e=>new URL(e.name).pathname==="/api/ai/search").length')
+    assert (d/'ai/calls.jsonl').read_bytes() == model_calls, 'Selecting a cached question should not call the provider'
     b.click(field)
     b.c('Input.dispatchKeyEvent',type='keyDown',key='a',code='KeyA',windowsVirtualKeyCode=65,modifiers=2)
     b.c('Input.dispatchKeyEvent',type='keyUp',key='a',code='KeyA',windowsVirtualKeyCode=65,modifiers=2)
