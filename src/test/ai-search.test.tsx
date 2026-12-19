@@ -152,8 +152,15 @@ it("shows evidence, valid highlights and non-writing relationship actions", asyn
   await waitFor(() =>
     expect(desktopInspector().getByText("Nilai berubah setelah simpan.")).toBeVisible(),
   );
+  desktopInspector().getByText("Penjelasan AI").closest("details")!.open = true;
   expect(desktopInspector().getByText(/Statusnya lulus menurut AI/)).toHaveTextContent("Dibuat AI");
   expect(desktopInspector().getByText("Lulus")).toBeVisible();
+  const path = desktopInspector().getByRole("heading", { name: "Jalur utama" });
+  const extras = desktopInspector().getByText("Saran relasi", { selector: "summary" });
+  expect(path.compareDocumentPosition(extras) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(desktopInspector().getByText("Fitur terkait", { selector: "summary" }).closest("details")).not.toHaveAttribute("open");
+  expect(extras.closest("details")).not.toHaveAttribute("open");
+  extras.closest("details")!.open = true;
   expect(canvas().querySelector('[data-flow-edge="AB"]')).not.toHaveAttribute("opacity", "0.13");
   expect(canvas().querySelector('[data-flow-node="C"]')).toHaveTextContent("Terkait");
   expect(canvas().querySelector('[aria-label^="D Tema"]')).toHaveClass("opacity-30");

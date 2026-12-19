@@ -164,8 +164,25 @@ def browser_check(b, d, client, id, width):
         path.mkdir(parents=True, exist_ok=True)
         shot=b.c('Page.captureScreenshot',format='png')['data']
         (path/f'ai-search-{surface}.png').write_bytes(base64.b64decode(shot))
+    if width<700:
+        view='[aria-label="Tampilan hasil AI"]'
+        b.expect(f'document.querySelector({json.dumps(view)})?.querySelector(\'button[aria-pressed="true"]\')?.textContent === "Ringkasan"')
+        b.js('window.aiScroll=document.querySelector("#peta-ai-summary-mobile"); window.aiScroll.scrollTop=100; window.aiScrollTop=window.aiScroll.scrollTop')
+        b.expect('window.aiScrollTop>0')
+        b.click(view+' button','Peta')
+        b.expect(f'getComputedStyle({canvas}).visibility==="visible" && getComputedStyle(window.aiScroll).visibility==="hidden"')
+        b.js(f'window.aiMapViewport={transform}')
+        b.click(view+' button','Ringkasan')
+        b.expect(f'{transform}===window.aiMapViewport && window.aiScroll.scrollTop===window.aiScrollTop')
     b.click(panel+' button','Skor publik')
     b.expect('document.activeElement.id.endsWith("F-002")')
+    if width<700:
+        b.expect('document.activeElement.id==="peta-graph-node-mobile-F-002" && getComputedStyle(window.aiScroll).visibility==="hidden"')
+        if os.environ.get('PETA_QA_SCREENSHOTS'):
+            shot=b.c('Page.captureScreenshot',format='png')['data']
+            (path/'ai-focus-mobile.png').write_bytes(base64.b64decode(shot))
+        b.click(view+' button','Ringkasan')
+    b.click(panel+' summary[aria-label^="Saran relasi"]')
     b.click(panel+' button','Buka relasi')
     b.expect('document.querySelector("[role=dialog]")?.innerText.includes("Sumber perubahan") && document.querySelector("[role=dialog]").innerText.includes("Skor publik") && document.querySelector("[role=dialog]").innerText.includes("Hasil pertandingan")')
     assert db_rows(d,'projects')==before and db_rows(d,'mcp_drafts')==drafts and not b.puts
@@ -190,7 +207,11 @@ def browser_check(b, d, client, id, width):
     b.click('button[aria-label="Cari dengan AI"]')
     b.expect(f'{rendered}?.innerText.includes("Jalur tercatat di peta") && {rendered}.innerText.includes("DEP-9-12") && {rendered}.innerText.includes("Pengguna memilih lewati panggilan")')
     b.expect(f'!{canvas}.querySelector("[data-flow-edge=DEP-6-13], [data-flow-edge=DEP-9-13]") && {canvas}.querySelector("[data-flow-node=F-006]").textContent.includes("Awal")')
-    b.expect(f'{rendered}.innerText.includes("Tonggak") && {rendered}.querySelector("[data-ai-branch=DEP-7-14]").innerText.includes("Kode OTP tidak valid")')
+    b.expect(f'{rendered}.innerText.includes("Tonggak") && !{rendered}.querySelector("[data-ai-branch=DEP-7-14]").closest("details").open')
+    b.click(panel+' summary[aria-label^="Cabang di luar alur utama"]')
+    b.expect(f'{rendered}.querySelector("[data-ai-branch=DEP-7-14]").innerText.includes("Kode OTP tidak valid")')
+    b.click(panel+' summary[aria-label^="Cabang di luar alur utama"]')
+    b.js(f'{rendered}.parentElement.scrollTop=0')
     b.expect(f'!!{canvas}.querySelector("[data-ai-branch-edge=DEP-7-14]") && !{canvas}.querySelector("[data-ai-branch-edge=DEP-7-14] [data-ai-flow-motion]")')
     calls = [json.loads(line) for line in (d/'ai/calls.jsonl').read_text().splitlines()]
     assert [row[0] for row in calls[-2:]] == ['interpret','refine_flow']

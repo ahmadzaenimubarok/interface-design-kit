@@ -507,6 +507,7 @@ export function GraphCanvas({
             const on = hl.edges.has(d.id);
             const dim = hl.active && !on;
             const branch = flow?.branches?.has(d.id);
+            const secondary = !!flow?.directedMotion && !flow.directedMotion.has(d.id);
             const selected = selection?.kind === "dep" && selection.id === d.id;
             return (
               <g key={d.id} opacity={dim ? 0.13 : 1}
@@ -516,8 +517,8 @@ export function GraphCanvas({
                   d={g.d}
                   fill="none"
                   stroke={isImpact || flowDep ? "var(--impact)" : "var(--dep)"}
-                  strokeWidth={branch ? 1.8 : flow ? 3.2 : isImpact ? 2.4 : on || selected ? 2.2 : 1.5}
-                  strokeOpacity={branch ? 0.65 : isImpact || on ? 1 : 0.7}
+                  strokeWidth={secondary ? 1.8 : flow ? 3.2 : isImpact ? 2.4 : on || selected ? 2.2 : 1.5}
+                  strokeOpacity={secondary ? 0.65 : isImpact || on ? 1 : 0.7}
                   strokeDasharray={flowDep ? "7 5" : undefined}
                   className={isImpact ? "impact-flow" : undefined}
                   markerEnd={`url(#${markers}-arrow-${isImpact || flowDep ? "impact" : "dep"})`}
@@ -760,7 +761,7 @@ export function GraphCanvas({
           <svg width="26" height="6" aria-hidden>
             <line x1="0" y1="3" x2="26" y2="3" stroke="var(--dep)" strokeWidth="2" />
           </svg>
-          {flow?.kind === "route" ? "Jalur workflow" : "Dependency"}
+          {flow?.kind === "route" ? "Jalur workflow" : flow?.directedMotion ? "Jalur utama" : "Dependency"}
         </span>
         {flow?.kind !== "ai" && (
           <span className="flex items-center gap-1.5">
@@ -776,6 +777,14 @@ export function GraphCanvas({
               />
             </svg>
             {flow ? "Dependensi" : "Potensi dampak"}
+          </span>
+        )}
+        {flow?.directedMotion && [...flow.edges].some((id) => !flow.directedMotion?.has(id)) && (
+          <span className="flex items-center gap-1.5">
+            <svg width="26" height="6" aria-hidden>
+              <line x1="0" y1="3" x2="26" y2="3" stroke="var(--dep)" strokeWidth="1.5" strokeOpacity="0.65" />
+            </svg>
+            Relasi di luar jalur utama
           </span>
         )}
         {!!flow?.suggestions?.length && (

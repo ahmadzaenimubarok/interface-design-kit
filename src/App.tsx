@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { List, Map as MapIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { GraphCanvas } from "@/components/peta/GraphCanvas";
 import { Inspector } from "@/components/peta/Inspector";
@@ -56,6 +59,8 @@ export function App({
     [snapshot.pages, snapshot.features, snapshot.deps],
   );
   const ai = useAiSearch(project.project.id, mode === "map", graphKey);
+  const [mobileMapResult, setMobileMapResult] = useState<typeof ai.display>(null);
+  const showingAiMap = mobileMapResult === ai.display;
   const aiFlow = ai.display
     ? aiHighlight(state, ai.display.result, ai.index, ai.suggestions)
     : null;
@@ -193,7 +198,7 @@ export function App({
     setFocusRequest(null);
   };
   const aiBlocked = busy || status !== "saved" || connection !== null;
-  const aiPanel = ai.display && (
+  const aiPanel = (mobile = false) => ai.display && (
     <AiInspector
       result={ai.display.result}
       query={ai.display.query}
@@ -201,6 +206,7 @@ export function App({
       suggestions={ai.suggestions}
       pending={ai.pending}
       canOpen={!aiBlocked}
+      {...(mobile && { onRevealMap: () => setMobileMapResult(ai.display) })}
       onSelect={(index) => {
         resetMapFocus();
         ai.setIndex(index);
@@ -351,31 +357,63 @@ export function App({
           </main>
           <aside
             aria-label="Inspector"
-            className="w-[360px] shrink-0 overflow-y-auto border-l border-border bg-card"
+            className={cn("w-[360px] shrink-0 overflow-y-auto border-l border-border bg-card", ai.display && "xl:w-[392px]")}
           >
-            {aiPanel || <Inspector />}
+            {aiPanel() || <Inspector />}
           </aside>
         </div>
-        {/* Phone: focused view with details below */}
+        {/* Keep both panes mounted so switching preserves pan, zoom and reading position. */}
         <main inert={busy || status === "conflict"} className="min-h-0 flex-1 md:hidden">
           {flowOpen || ai.active ? (
             <div className="flex h-full flex-col">
-              <div className={aiPanel ? "min-h-44 flex-[0.85]" : "min-h-0 flex-1"}>
-                <GraphCanvas
-                  peers={presence.peers}
-                  setCursor={presence.setCursor}
-                  flow={canvasHighlight}
-                  surface="mobile"
-                />
-              </div>
-              {aiPanel && (
-                <aside
-                  aria-label="Inspector AI"
-                  className="min-h-0 flex-1 overflow-y-auto border-t border-border bg-card"
-                >
-                  {aiPanel}
-                </aside>
+              {ai.display && (
+                <div role="group" aria-label="Tampilan hasil AI" className="grid shrink-0 grid-cols-2 gap-1 border-b border-border bg-card px-3 py-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-11 aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground"
+                    aria-controls="peta-ai-summary-mobile"
+                    aria-pressed={!showingAiMap}
+                    onClick={() => setMobileMapResult(null)}
+                  >
+                    <List aria-hidden />Ringkasan
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-11 aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-accent-foreground"
+                    aria-controls="peta-ai-map-mobile"
+                    aria-pressed={showingAiMap}
+                    onClick={() => setMobileMapResult(ai.display)}
+                  >
+                    <MapIcon aria-hidden />Peta
+                  </Button>
+                </div>
               )}
+              <div className="relative min-h-0 flex-1">
+                <div
+                  id="peta-ai-map-mobile"
+                  inert={!!ai.display && !showingAiMap}
+                  className={cn("absolute inset-0", ai.display && !showingAiMap && "invisible")}
+                >
+                  <GraphCanvas
+                    peers={presence.peers}
+                    setCursor={presence.setCursor}
+                    flow={canvasHighlight}
+                    surface="mobile"
+                  />
+                </div>
+                {ai.display && (
+                  <aside
+                    id="peta-ai-summary-mobile"
+                    aria-label="Inspector AI"
+                    inert={showingAiMap}
+                    className={cn("absolute inset-0 overflow-y-auto overscroll-contain bg-card", showingAiMap && "invisible")}
+                  >
+                    {aiPanel(true)}
+                  </aside>
+                )}
+              </div>
             </div>
           ) : (
             <MobileView />

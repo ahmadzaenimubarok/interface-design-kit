@@ -1,4 +1,4 @@
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, ChevronDown, LocateFixed, Search } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -117,6 +117,19 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+function ResultDetails({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+  return (
+    <details className="group border-t border-border">
+      <summary aria-label={count === undefined ? title : `${title}, ${count}`} className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-sm text-sm font-semibold hover:text-primary focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        {title}
+        {count !== undefined && <span className="text-xs font-normal tabular-nums text-muted-foreground">{count}</span>}
+        <ChevronDown aria-hidden className="ml-auto size-4 shrink-0 text-muted-foreground group-open:rotate-180" />
+      </summary>
+      <div className="grid gap-2 pb-4">{children}</div>
+    </details>
+  );
+}
+
 const branchLabel: Record<AiBranchKind, string> = {
   blocked: "Validasi / blokir",
   recovery: "Pemulihan / coba lagi",
@@ -145,6 +158,7 @@ export function AiInspector({
   onOpen,
   onRerun,
   onClear,
+  onRevealMap,
 }: {
   result: AiSearchResult;
   query: string;
@@ -157,6 +171,7 @@ export function AiInspector({
   onOpen: (s: AiSuggestion) => void;
   onRerun: () => void;
   onClear: () => void;
+  onRevealMap?: () => void;
 }) {
   const { feature, focusFeature, connection } = usePeta();
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
@@ -165,6 +180,7 @@ export function AiInspector({
   const name = (id: string) => feature(id)?.name ?? id;
   const focus = (id: string) => {
     setSelectedNode(id);
+    onRevealMap?.();
     focusFeature(id);
   };
   const shortLink = (id: string) => (
@@ -172,9 +188,10 @@ export function AiInspector({
       type="button"
       disabled={!feature(id) || !!connection}
       onClick={() => focus(id)}
-      className="min-h-11 text-left text-sm font-semibold wrap-anywhere text-primary underline-offset-3 hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-55"
+      className="inline-flex min-h-11 items-center gap-2 rounded-sm text-left text-sm font-semibold wrap-anywhere text-primary underline-offset-3 hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-55"
     >
-      {name(id)}
+      <span>{name(id)}</span>
+      <LocateFixed aria-hidden className="size-3.5 shrink-0 opacity-70" />
     </button>
   );
   const notes = { trigger: "Trigger", condition: "Kondisi", expected: "Ekspektasi" } as const;
@@ -244,8 +261,8 @@ export function AiInspector({
     ["Tanpa dependency aktif", details.gaps.noDependency],
   ] as const;
   return (
-    <div className="bg-card px-4 pb-3 text-sm" aria-label="Hasil pencarian AI" data-ai-results>
-      <header className="-mx-4 border-b border-border bg-card px-4 pt-3 pb-1 md:sticky md:top-0 md:z-10">
+    <div className="bg-card px-4 pb-5 text-sm md:px-5" aria-label="Hasil pencarian AI" data-ai-results>
+      <header className="-mx-4 border-b border-border bg-card px-4 pt-3 md:-mx-5 md:px-5 md:sticky md:top-0 md:z-10">
         <div className="flex flex-wrap items-center justify-between gap-x-2">
           <h2 className="text-base font-bold">Hasil pencarian AI</h2>
           <span className="text-xs text-muted-foreground">
@@ -280,7 +297,7 @@ export function AiInspector({
         {result.status === "ditemukan" && result.answer ? (
           <>
             <h3 className="text-sm font-bold">Jawaban langsung</h3>
-            <p className="wrap-anywhere text-base leading-snug font-semibold">
+            <p className="wrap-anywhere text-lg leading-snug font-semibold">
               {result.answer.text}
             </p>
             <p className="text-xs font-medium text-muted-foreground">
@@ -328,8 +345,8 @@ export function AiInspector({
           </>
         )}
       </div>
-      {!!result.candidates.length && (
-        <Section title="Kandidat flow">
+      {result.candidates.length > 1 && (
+        <Section title="Pilih jalur">
           <ul className="grid gap-1.5">
             {result.candidates.map((c, i) => (
               <li key={i}>
@@ -362,7 +379,7 @@ export function AiInspector({
         </Section>
       )}
       {candidate && (
-        <Section title="Ringkasan flow">
+        <div className="grid gap-2 border-t border-border py-3">
           <p className="wrap-anywhere leading-relaxed">{candidate.summary.text}</p>
           {candidate.summary.entry && (
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
@@ -391,27 +408,39 @@ export function AiInspector({
               Belum tercapai: {candidate.missingGoals.map(name).join(", ")}.
             </p>
           )}
-          <ModelText>{candidate.narrative}</ModelText>
-        </Section>
+          {candidate.narrative && (
+            <details>
+              <summary className="cursor-pointer rounded-sm py-2 text-xs font-semibold text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring">Penjelasan AI</summary>
+              <ModelText>{candidate.narrative}</ModelText>
+            </details>
+          )}
+        </div>
       )}
       {!!candidate?.levels.length && (
-        <Section title="Langkah berurutan">
-          <ol className="grid gap-2">
+        <Section title="Jalur utama">
+          <ol className="grid gap-1">
             {candidate.levels.map((level, i) => (
-              <li key={i}>
-                <p className="mb-1 text-xs font-semibold text-muted-foreground">
-                  {i + 1}. {i === 0 ? "Titik awal" : level.length > 1 ? "Cabang" : "Langkah"}
-                </p>
-                <ul className="divide-y divide-border rounded-md border border-border">
-                  {nodeRows(level, "steps")}
-                </ul>
+              <li key={i} className="relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2 border-b border-border py-1 last:border-b-0">
+                <span aria-label={`Langkah ${i + 1}`} className="mt-3 grid size-6 place-items-center rounded-full bg-accent text-xs font-semibold tabular-nums text-accent-foreground">
+                  {i + 1}
+                </span>
+                <div>
+                  {(i === 0 || level.length > 1) && (
+                    <p className="px-2.5 pt-1 text-xs font-medium text-muted-foreground">
+                      {i === 0 ? "Titik awal" : "Percabangan jalur utama"}
+                    </p>
+                  )}
+                  <ul className="divide-y divide-border">
+                    {nodeRows(level, "steps")}
+                  </ul>
+                </div>
               </li>
             ))}
           </ol>
         </Section>
       )}
       {!!candidate?.branchRelations?.length && (
-        <Section title="Cabang di luar alur utama">
+        <ResultDetails title="Cabang di luar alur utama" count={candidate.branchRelations.length}>
           <p className="text-xs text-muted-foreground">
             Relasi ini tercatat di peta, tapi bukan langkah wajib untuk mencapai tujuan.
           </p>
@@ -428,28 +457,28 @@ export function AiInspector({
               </li>
             ))}
           </ul>
-        </Section>
+        </ResultDetails>
       )}
       {!!candidate?.incoming.length && (
-        <Section title="Masuk dari arah lain">
+        <ResultDetails title="Masuk dari arah lain" count={candidate.incoming.length}>
           <p className="text-xs text-muted-foreground">
             Mengarah ke flow, tetapi tidak bisa dicapai searah dari titik awal.
           </p>
           <ul className="divide-y divide-border rounded-md border border-border">
             {nodeRows(candidate.incoming, "incoming")}
           </ul>
-        </Section>
+        </ResultDetails>
       )}
       {!!(candidate?.related ?? result.related).length && (
-        <Section title="Fitur terkait">
+        <ResultDetails title="Fitur terkait" count={(candidate?.related ?? result.related).length}>
           <p className="text-xs text-muted-foreground">Belum terhubung ke flow yang ditampilkan.</p>
           <ul className="divide-y divide-border rounded-md border border-border">
             {nodeRows(candidate?.related ?? result.related, "related")}
           </ul>
-        </Section>
+        </ResultDetails>
       )}
       {(gapGroups.some(([, ids]) => ids.length) || details.uncertainDependencies.length > 0) && (
-        <Section title="Gap">
+        <ResultDetails title="Gap">
           <dl className="grid gap-2 text-xs">
             {gapGroups
               .filter(([, ids]) => ids.length)
@@ -477,10 +506,10 @@ export function AiInspector({
               </div>
             )}
           </dl>
-        </Section>
+        </ResultDetails>
       )}
       {!!suggestions.length && (
-        <Section title="Saran relasi">
+        <ResultDetails title="Saran relasi" count={suggestions.length}>
           <p className="text-xs text-muted-foreground">
             Garis putus-putus bukan dependency dan tidak dihitung sebagai langkah.
           </p>
@@ -518,10 +547,10 @@ export function AiInspector({
               </li>
             ))}
           </ul>
-        </Section>
+        </ResultDetails>
       )}
       {!!details.regression.length && (
-        <Section title="Catatan regresi run aktif">
+        <ResultDetails title="Catatan regresi run aktif" count={details.regression.length}>
           <ul className="grid gap-2 text-xs">
             {details.regression.map((item) => (
               <li key={item.id}>
@@ -535,7 +564,7 @@ export function AiInspector({
               </li>
             ))}
           </ul>
-        </Section>
+        </ResultDetails>
       )}
     </div>
   );
