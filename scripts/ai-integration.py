@@ -174,8 +174,35 @@ def browser_check(b, d, client, id, width):
         b.js(f'window.aiMapViewport={transform}')
         b.click(view+' button','Ringkasan')
         b.expect(f'{transform}===window.aiMapViewport && window.aiScroll.scrollTop===window.aiScrollTop')
+    b.js(f'''window.focusFrames=[]; window.focusTracking=true;
+      requestAnimationFrame(function sample(){{ window.focusFrames.push({transform});
+        if(window.focusTracking) requestAnimationFrame(sample); }});''')
     b.click(panel+' button','Skor publik')
     b.expect('document.activeElement.id.endsWith("F-002")')
+    centered = f'''(id)=>{{const c={canvas}; const n=c.querySelector(`[data-flow-node="${{id}}"]`);
+      const a=c.getBoundingClientRect(), r=n.getBoundingClientRect();
+      return Math.abs((r.left+r.right-a.left-a.right)/2)<1 && Math.abs((r.top+r.bottom-a.top-a.bottom)/2)<1;}}'''
+    b.expect(f'({centered})("F-002")')
+    b.js('window.focusTracking=false')
+    assert b.js('new Set(window.focusFrames).size') >= 4, 'Focus should pan across multiple intermediate frames'
+    if os.environ.get('PETA_QA_SCREENSHOTS'):
+        (path/f'focus-frames-{surface}.json').write_text(json.dumps(b.js('window.focusFrames'), indent=2))
+    if width>700:
+        b.js(f'''(()=>{{const buttons=[...{rendered}.querySelectorAll('button')];
+          buttons.find(el=>el.textContent.trim()==='Ubah skor').click();}})()''')
+        b.expect('document.activeElement.id.endsWith("F-001")')
+        b.click(panel+' button','Skor publik')
+        b.expect('document.activeElement.id.endsWith("F-002")')
+        assert b.js(f'new Promise(resolve=>setTimeout(()=>resolve(({centered})("F-002")),420))'), 'A new click replaces the previous animation'
+        b.c('Emulation.setEmulatedMedia', features=[dict(name='prefers-reduced-motion',value='reduce')])
+        b.js(f'''window.focusFrames=[]; window.focusTracking=true;
+          requestAnimationFrame(function reduced(){{window.focusFrames.push({transform});
+            if(window.focusTracking) requestAnimationFrame(reduced);}});''')
+        b.click(panel+' button','Ubah skor')
+        b.expect(f'({centered})("F-001")')
+        b.js('new Promise(resolve=>requestAnimationFrame(()=>{window.focusTracking=false; resolve();}))')
+        assert b.js('new Set(window.focusFrames).size') <= 2, 'Reduced motion should jump directly to the target'
+        b.c('Emulation.setEmulatedMedia', features=[])
     if width<700:
         b.expect('document.activeElement.id==="peta-graph-node-mobile-F-002" && getComputedStyle(window.aiScroll).visibility==="hidden"')
         if os.environ.get('PETA_QA_SCREENSHOTS'):

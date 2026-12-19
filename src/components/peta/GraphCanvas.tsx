@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Maximize2, Minus, Plus } from "lucide-react";
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { impactStatusOf, testStatusOf, traverse } from "@/lib/peta/impact";
 import { computeLayout, edgeGeometry, HEAD_H } from "@/lib/peta/layout";
@@ -13,6 +13,7 @@ import { suggestionKey } from "@/lib/peta/ai-api";
 
 const MIN_Z = 0.3;
 const MAX_Z = 1.8;
+const AI_FOCUS_MS = 360;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 interface View {
@@ -56,12 +57,21 @@ export function GraphCanvas({
     [closedPages, flow],
   );
   const [view, setView] = useState<View>({ x: 40, y: 40, k: 1 });
+  const paintedView = useRef(view);
+  const focusFrame = useRef<number | null>(null);
+  useLayoutEffect(() => { paintedView.current = view; }, [view]);
+  const stopFocusMotion = useCallback(() => {
+    if (focusFrame.current !== null) cancelAnimationFrame(focusFrame.current);
+    focusFrame.current = null;
+  }, []);
+  useEffect(() => stopFocusMotion, [stopFocusMotion]);
   const containerRef = useRef<HTMLDivElement>(null);
   const fitted = useRef(false);
   const lastFocus = useRef<typeof focusRequest>(null);
   const lastFlow = useRef("");
   const beforeFlow = useRef<View | null>(null);
   const flowKey = flow?.key ?? "";
+  const smoothFocus = flow?.kind === "ai";
   const minZoom = flow?.kind === "ai" ? 0.03 : MIN_Z;
 
   const layout = useMemo(
@@ -70,6 +80,7 @@ export function GraphCanvas({
   );
 
   const fit = useCallback(() => {
+    stopFocusMotion();
     const el = containerRef.current;
     if (!el) return;
     const { width, height } = el.getBoundingClientRect();
@@ -127,7 +138,7 @@ export function GraphCanvas({
       x: (width - (layout.width + 60) * k) / 2,
       y: Math.max(pad + 24, Math.min(120, (height - layout.height * k) / 2)),
     });
-  }, [layout, flow, state.deps, minZoom, surface]);
+  }, [layout, flow, state.deps, minZoom, surface, stopFocusMotion]);
 
   useEffect(() => {
     if (fitted.current) return;
@@ -140,6 +151,7 @@ export function GraphCanvas({
   useEffect(() => {
     if (flowKey === lastFlow.current || !containerRef.current?.clientWidth) return;
     const frame = requestAnimationFrame(() => {
+      stopFocusMotion();
       if (flowKey) {
         beforeFlow.current ??= view;
         lastFlow.current = flowKey;
@@ -152,7 +164,7 @@ export function GraphCanvas({
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [fit, flowKey, view]);
+  }, [fit, flowKey, view, stopFocusMotion]);
 
   useEffect(() => {
     if (
@@ -166,7 +178,7 @@ export function GraphCanvas({
     if (!canvas?.clientWidth || !canvas.clientHeight) return;
     const pageId = state.features.find((f) => f.id === focusRequest.id)?.pageId;
     if (!pageId) return;
-    const frame = requestAnimationFrame(() => {
+    const frame = requestAnimationFrame((startTime) => {
       if (collapsed.has(pageId)) {
         setCollapsed((previous) => new Set([...previous].filter((id) => id !== pageId)));
         return;
@@ -174,18 +186,41 @@ export function GraphCanvas({
       const node = layout.nodes.get(focusRequest.id);
       if (!node) return;
       lastFocus.current = focusRequest;
-      setView((v) => {
-        const fitScale = Math.min(
-          (canvas.clientWidth - 36) / node.w,
-          (canvas.clientHeight - 36) / node.h,
-        );
-        const k = clamp(Math.min(fitScale, Math.max(v.k, 1.05)), MIN_Z, MAX_Z);
-        return {
-          k,
-          x: canvas.clientWidth / 2 - (node.x + node.w / 2) * k,
-          y: canvas.clientHeight / 2 - (node.y + node.h / 2) * k,
+      stopFocusMotion();
+      const from = paintedView.current;
+      const fitScale = Math.min(
+        (canvas.clientWidth - 36) / node.w,
+        (canvas.clientHeight - 36) / node.h,
+      );
+      const k = clamp(Math.min(fitScale, Math.max(from.k, 1.05)), MIN_Z, MAX_Z);
+      const target = {
+        k,
+        x: canvas.clientWidth / 2 - (node.x + node.w / 2) * k,
+        y: canvas.clientHeight / 2 - (node.y + node.h / 2) * k,
+      };
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      const alreadyCentered = Math.hypot(target.x - from.x, target.y - from.y) < 1 &&
+        Math.abs(target.k - from.k) < 0.002;
+      if (!smoothFocus || reduceMotion.matches || alreadyCentered) {
+        setView(target);
+      } else {
+        const tick = (now: number) => {
+          const progress = reduceMotion.matches ? 1 : Math.min((now - startTime) / AI_FOCUS_MS, 1);
+          if (progress >= 1) {
+            focusFrame.current = null;
+            setView(target);
+            return;
+          }
+          const t = progress * progress * (3 - 2 * progress);
+          setView({
+            x: from.x + (target.x - from.x) * t,
+            y: from.y + (target.y - from.y) * t,
+            k: from.k + (target.k - from.k) * t,
+          });
+          focusFrame.current = requestAnimationFrame(tick);
         };
-      });
+        focusFrame.current = requestAnimationFrame(tick);
+      }
       document
         .getElementById(
           `peta-graph-node-${surface === "mobile" ? "mobile-" : ""}${focusRequest.id}`,
@@ -193,11 +228,12 @@ export function GraphCanvas({
         ?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [collapsed, focusRequest, layout, mode, selection, state.features, surface]);
+  }, [collapsed, focusRequest, layout, mode, selection, state.features, surface, smoothFocus, stopFocusMotion]);
 
   // Wheel zoom anchored at the cursor; native listener so preventDefault works.
   const wheelRef = useRef<(e: WheelEvent) => void>(() => {});
   wheelRef.current = (e) => {
+    stopFocusMotion();
     const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -222,6 +258,7 @@ export function GraphCanvas({
   }, []);
 
   const zoomBy = (factor: number) => {
+    stopFocusMotion();
     const el = containerRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -239,6 +276,7 @@ export function GraphCanvas({
   const moved = useRef(0);
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement).closest("[data-nopan]")) return;
+    stopFocusMotion();
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved.current = 0;
