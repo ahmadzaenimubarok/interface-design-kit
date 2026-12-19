@@ -507,6 +507,7 @@ export function GraphCanvas({
             const on = hl.edges.has(d.id);
             const dim = hl.active && !on;
             const branch = flow?.branches?.has(d.id);
+            const animateAi = on && flow?.directedMotion?.has(d.id);
             const secondary = !!flow?.directedMotion && !flow.directedMotion.has(d.id);
             const selected = selection?.kind === "dep" && selection.id === d.id;
             return (
@@ -520,22 +521,10 @@ export function GraphCanvas({
                   strokeWidth={secondary ? 1.8 : flow ? 3.2 : isImpact ? 2.4 : on || selected ? 2.2 : 1.5}
                   strokeOpacity={secondary ? 0.65 : isImpact || on ? 1 : 0.7}
                   strokeDasharray={flowDep ? "7 5" : undefined}
-                  className={isImpact ? "impact-flow" : undefined}
+                  data-ai-flow-motion={animateAi ? "" : undefined}
+                  className={cn((isImpact || animateAi) && "impact-flow", animateAi && "peta-ai-flow-motion")}
                   markerEnd={`url(#${markers}-arrow-${isImpact || flowDep ? "impact" : "dep"})`}
                 />
-                {flow?.directedMotion?.has(d.id) && on && (
-                  <path
-                    key={flow.key}
-                    data-ai-flow-motion
-                    aria-hidden="true"
-                    d={g.d}
-                    pathLength={100}
-                    fill="none"
-                    stroke="var(--dep)"
-                    strokeWidth={5}
-                    className="peta-ai-flow-motion"
-                  />
-                )}
                 <path
                   d={g.d}
                   data-nopan
@@ -759,7 +748,7 @@ export function GraphCanvas({
       >
         <span className="flex items-center gap-1.5">
           <svg width="26" height="6" aria-hidden>
-            <line x1="0" y1="3" x2="26" y2="3" stroke="var(--dep)" strokeWidth="2" />
+            <line x1="0" y1="3" x2="26" y2="3" stroke="var(--dep)" strokeWidth="2" className={flow?.directedMotion ? "peta-ai-flow-key" : undefined} />
           </svg>
           {flow?.kind === "route" ? "Jalur workflow" : flow?.directedMotion ? "Jalur utama" : "Dependency"}
         </span>

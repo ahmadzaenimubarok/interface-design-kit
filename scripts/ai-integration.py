@@ -216,9 +216,35 @@ def browser_check(b, d, client, id, width):
     calls = [json.loads(line) for line in (d/'ai/calls.jsonl').read_text().splitlines()]
     assert [row[0] for row in calls[-2:]] == ['interpret','refine_flow']
     b.expect(f'{canvas}.querySelectorAll("[data-ai-flow-motion]").length===9 && {canvas}.querySelector("[data-flow-edge=DEP-9-12] path").getAttribute("marker-end").includes("arrow")')
-    b.expect(f'getComputedStyle({canvas}.querySelector("[data-ai-flow-motion]")).animationName!=="none" && getComputedStyle({canvas}.querySelector("[data-ai-suggestion]")).animationName==="none"')
+    motion=f'{canvas}.querySelector("[data-ai-flow-motion]")'
+    if width<700:
+        b.expect(f'getComputedStyle({motion}).animationPlayState==="paused"')
+        b.click(view+' button','Peta')
+    b.expect(f'getComputedStyle({motion}).animationIterationCount==="infinite" && getComputedStyle({motion}).animationPlayState==="running" && getComputedStyle({canvas}.querySelector("[data-ai-suggestion]")).animationName==="none"')
+    b.expect(f'getComputedStyle({canvas}.querySelector("[data-ai-branch-edge] path")).animationName==="none"')
+    assert b.js(f'''new Promise(resolve=>{{
+      const edge={motion}; const anim=edge.getAnimations()[0];
+      setTimeout(()=>{{
+        const running=anim.playState==="running" && anim.currentTime>900;
+        anim.pause();
+        anim.currentTime=1210;
+        const first=parseFloat(getComputedStyle(edge).strokeDashoffset);
+        anim.currentTime=1430;
+        const second=parseFloat(getComputedStyle(edge).strokeDashoffset);
+        anim.play();
+        resolve(running && first<0 && second<first);
+      }},1120);
+    }})'''), 'Dash should still travel from source to target after the old 900ms entrance expired'
+    if os.environ.get('PETA_QA_SCREENSHOTS'):
+        for phase in (0, 120, 300, 550, 910, 1230):
+            b.js(f'{canvas}.getAnimations({{subtree:true}}).forEach(a=>{{if(a.animationName==="impact-dash") {{a.pause();a.currentTime={phase};}}}})')
+            shot=b.c('Page.captureScreenshot',format='png')['data']
+            (path/f'motion-{surface}-{phase:04}.png').write_bytes(base64.b64decode(shot))
     b.c('Emulation.setEmulatedMedia', features=[dict(name='prefers-reduced-motion',value='reduce')])
-    b.expect(f'getComputedStyle({canvas}.querySelector("[data-ai-flow-motion]")).animationName==="none"')
+    b.expect(f'getComputedStyle({motion}).animationName==="none" && getComputedStyle({motion}).strokeDasharray==="none" && !!{motion}.getAttribute("marker-end")')
+    if os.environ.get('PETA_QA_SCREENSHOTS'):
+        shot=b.c('Page.captureScreenshot',format='png')['data']
+        (path/f'motion-{surface}-reduced.png').write_bytes(base64.b64decode(shot))
     b.c('Emulation.setEmulatedMedia', features=[])
     if os.environ.get('PETA_QA_SCREENSHOTS'):
         shot=b.c('Page.captureScreenshot',format='png')['data']
