@@ -1,5 +1,5 @@
-import { ArrowRight, ChevronDown, LocateFixed, Search } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowRight, ChevronDown, History, LocateFixed, Search } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   suggestionKey,
@@ -9,17 +9,20 @@ import {
   type AiSearchResult,
   type AiSuggestion,
 } from "@/lib/peta/ai-api";
+import { matchingAiQueries } from "@/lib/peta/ai-history";
 import { cn } from "@/lib/utils";
 import { usePeta } from "./context";
 import { ImpactLabel, TestLabel, TypeTag } from "./labels";
 
 export function AiQuestion({
+  projectId,
   query,
   onQuery,
   onSubmit,
   disabled,
   pending,
 }: {
+  projectId: number;
   query: string;
   onQuery: (value: string) => void;
   onSubmit: () => void;
@@ -27,16 +30,23 @@ export function AiQuestion({
   pending: boolean;
 }) {
   const field = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState(-1);
+  const choices = open && !disabled && !pending ? matchingAiQueries(projectId, query) : [];
+  const close = () => { setOpen(false); setSelected(-1); };
+  const choose = (text: string) => { onQuery(text); close(); };
   useEffect(() => {
     field.current?.focus({ preventScroll: true });
   }, []);
   return (
     <form
       aria-label="Pencarian AI"
-      className="flex min-w-0 flex-1 items-center rounded-lg border border-primary/35 bg-accent/35 focus-within:ring-2 focus-within:ring-ring lg:w-[clamp(12rem,22vw,18rem)] lg:flex-none"
+      className="relative flex min-w-0 flex-1 items-center rounded-lg border border-primary/35 bg-accent/35 focus-within:ring-2 focus-within:ring-ring lg:w-[clamp(12rem,22vw,18rem)] lg:flex-none"
       onSubmit={(e) => {
         e.preventDefault();
         if (!query.trim() || disabled || pending) return;
+        close();
         if (window.matchMedia("(max-width: 767px)").matches) {
           field.current?.setSelectionRange(0, 0);
           field.current?.blur();
@@ -47,12 +57,38 @@ export function AiQuestion({
       <input
         ref={field}
         aria-label="Pertanyaan untuk AI"
-        aria-describedby="peta-ai-privacy"
+        aria-describedby="peta-ai-privacy peta-ai-history-note"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={choices.length > 0}
+        aria-controls={choices.length ? listId : undefined}
+        aria-activedescendant={choices[selected] ? `${listId}-${selected}` : undefined}
         placeholder="Tanya tentang peta…"
         enterKeyHint="search"
         className="min-h-11 w-full min-w-0 bg-transparent pl-2.5 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
         value={query}
-        onChange={(e) => onQuery(e.target.value)}
+        onChange={(e) => {
+          onQuery(e.target.value);
+          setSelected(-1);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={close}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Escape" && choices.length) {
+            e.preventDefault();
+            close();
+          } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            if (!choices.length) { setOpen(true); return; }
+            e.preventDefault();
+            const offset = e.key === "ArrowDown" ? 1 : -1;
+            setSelected(selected < 0 && offset < 0 ? choices.length - 1 : (selected + offset + choices.length) % choices.length);
+          } else if (e.key === "Enter" && choices[selected]) {
+            e.preventDefault();
+            choose(choices[selected]);
+          }
+        }}
         maxLength={500}
         autoComplete="off"
         disabled={disabled}
@@ -66,6 +102,24 @@ export function AiQuestion({
       >
         <Search aria-hidden className="size-4" />
       </button>
+      {choices.length > 0 && (
+        <ul id={listId} role="listbox" aria-label="Riwayat pencarian AI" className="absolute inset-x-0 top-full z-30 mt-2 max-h-64 overflow-y-auto rounded-lg border border-border bg-card p-1 text-card-foreground shadow-md">
+          {choices.map((text, i) => (
+            <li
+              key={text}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={selected === i}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => choose(text)}
+              className="flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2.5 py-2 text-sm hover:bg-accent aria-selected:bg-accent"
+            >
+              <History aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 wrap-anywhere">{text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </form>
   );
 }
@@ -87,6 +141,7 @@ export function AiNotice({
       {active && (
         <p id="peta-ai-privacy" className="text-muted-foreground">
           Pertanyaan dan bagian peta yang relevan dikirim ke provider AI.
+          <span id="peta-ai-history-note" className="sr-only">Pertanyaan yang berhasil diproses disimpan di cookie browser hingga 24 jam untuk saran pencarian.</span>
         </p>
       )}
       {checking && (

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { rememberAiQuery } from "./ai-history";
 import {
   getAiSettings,
   searchWithAi,
@@ -102,6 +103,7 @@ export function useAiSearch(projectId: number, visible: boolean, graphKey: strin
       if (controller.signal.aborted) return;
       if (result.projectId !== projectId)
         throw new Error("Hasil bukan untuk proyek ini. Kirim pertanyaan lagi.");
+      rememberAiQuery(projectId, text);
       const stored = ignoredByProject.get(projectId);
       if (stored?.graph !== result.graphVersion) ignoredByProject.delete(projectId);
       setIgnored(stored?.graph === result.graphVersion ? stored.pairs : none);

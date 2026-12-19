@@ -260,6 +260,7 @@ export function App({
           aiDisabled={aiBlocked || ai.checking}
           aiQuestion={
             <AiQuestion
+              projectId={project.project.id}
               query={ai.query}
               onQuery={ai.setQuery}
               pending={ai.pending}

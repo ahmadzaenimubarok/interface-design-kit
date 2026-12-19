@@ -194,6 +194,20 @@ def browser_check(b, d, client, id, width):
     b.click(panel+' button','Hapus hasil')
     b.expect(f'!{rendered} && !{canvas}.querySelector("[data-flow-node]")')
     if width>700: b.expect(f'{transform}===window.beforeAiViewport')
+    b.js('window.aiCallsBeforeHistory=performance.getEntriesByType("resource").filter(e=>new URL(e.name).pathname==="/api/ai/search").length')
+    b.click(field)
+    b.c('Input.dispatchKeyEvent',type='keyDown',key='a',code='KeyA',windowsVirtualKeyCode=65,modifiers=2)
+    b.c('Input.dispatchKeyEvent',type='keyUp',key='a',code='KeyA',windowsVirtualKeyCode=65,modifiers=2)
+    b.c('Input.insertText',text='skor')
+    option='[aria-label="Riwayat pencarian AI"] [role=option]'
+    b.expect(f'''(()=>{{const input=document.querySelector({json.dumps(field)}), opt=document.querySelector({json.dumps(option)}); if(!opt) return false;
+        const r=opt.getBoundingClientRect(); const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+        return opt.textContent.trim()==="Kapan skor publik diperbarui?" && r.top>=input.getBoundingClientRect().bottom-1 && opt.contains(hit);}})()''')
+    if os.environ.get('PETA_QA_SCREENSHOTS'):
+        shot=b.c('Page.captureScreenshot',format='png')['data']
+        (path/f'ai-history-{surface}.png').write_bytes(base64.b64decode(shot))
+    b.click(option)
+    b.expect(f'document.querySelector({json.dumps(field)}).value==="Kapan skor publik diperbarui?" && !document.querySelector({json.dumps(option)}) && window.aiCallsBeforeHistory===performance.getEntriesByType("resource").filter(e=>new URL(e.name).pathname==="/api/ai/search").length')
     b.click(field)
     b.c('Input.dispatchKeyEvent',type='keyDown',key='a',code='KeyA',windowsVirtualKeyCode=65,modifiers=2)
     b.c('Input.dispatchKeyEvent',type='keyUp',key='a',code='KeyA',windowsVirtualKeyCode=65,modifiers=2)

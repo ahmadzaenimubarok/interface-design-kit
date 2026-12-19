@@ -133,13 +133,14 @@ function setup(result: unknown = report, configured = true) {
 }
 async function begin() {
   fireEvent.click(screen.getByRole("button", { name: "Cari fitur dengan AI" }));
-  return screen.findByRole("textbox", { name: "Pertanyaan untuk AI" });
+  return screen.findByLabelText("Pertanyaan untuk AI");
 }
 function submit(input: HTMLElement) {
   fireEvent.change(input, { target: { value: "Kapan stok diperbarui?" } });
   fireEvent.submit(input.closest("form")!);
 }
 afterEach(() => {
+  document.cookie = "peta_ai_history=; Path=/; Max-Age=0";
   vi.unstubAllGlobals();
   window.history.replaceState({}, "", "/");
 });
@@ -190,7 +191,7 @@ it("shows evidence, valid highlights and non-writing relationship actions", asyn
   );
   expect(desktopInspector().queryByRole("button", { name: "Buka relasi" })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("link", { name: "Impact" }));
-  expect(screen.queryByRole("textbox", { name: "Pertanyaan untuk AI" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Pertanyaan untuk AI")).not.toBeInTheDocument();
   expect(canvas().querySelector("[data-flow-node]")).not.toBeInTheDocument();
   expect(aiCalls().map(([path]) => path)).toEqual([
     "/api/ai/settings",
@@ -205,7 +206,7 @@ it("does not enable the AI question field before configuration", async () => {
   mount();
   fireEvent.click(screen.getByRole("button", { name: "Cari fitur dengan AI" }));
   expect(await screen.findByRole("alert")).toHaveTextContent("Lengkapi Pengaturan AI");
-  expect(screen.queryByRole("textbox", { name: "Pertanyaan untuk AI" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Pertanyaan untuk AI")).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Cari fitur" })).toBeVisible();
   expect(fetcher.mock.calls.map(([path]) => path)).toEqual(["/api/ai/settings"]);
 });
@@ -219,5 +220,22 @@ it("shows no definitive answer or dimming when AI finds no matching features", a
   expect(canvas().querySelector("[data-flow-node], .opacity-30")).not.toBeInTheDocument();
   fireEvent.click(desktopInspector().getByRole("button", { name: "Hapus hasil" }));
   expect(desktopInspector().queryByText("Tidak ditemukan")).not.toBeInTheDocument();
-  expect(screen.getByRole("textbox", { name: "Pertanyaan untuk AI" })).toHaveFocus();
+  expect(screen.getByLabelText("Pertanyaan untuk AI")).toHaveFocus();
+});
+
+it("suggests matching cookie history after a remount without a search while typing or selecting", async () => {
+  const fetcher = setup();
+  const app = mount();
+  submit(await begin());
+  await waitFor(() => expect(desktopInspector().getByText("Jawaban langsung")).toBeVisible());
+  app.unmount();
+  mount();
+  const input = await begin();
+  fireEvent.change(input, { target: { value: "STOK" } });
+  expect(await screen.findByRole("option", { name: "Kapan stok diperbarui?" })).toBeVisible();
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(input).toHaveValue("Kapan stok diperbarui?");
+  expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  expect(fetcher.mock.calls.filter(([path]) => path === "/api/ai/search")).toHaveLength(1);
 });
